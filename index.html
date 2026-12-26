@@ -152,13 +152,13 @@
 <label class="btn" for="csvFile">CSVから問題を登録</label>
 <input id="csvFile" type="file" accept=".csv,text/csv" class="hide" onchange="importCsv(event)">
 </div>
-<div id="csvStatus" class="muted small" role="status" aria-live="polite" style="margin-top:10px">CSVの列：grade, subject, session, question_type, question, options, answer, explanation</div>
+<div id="csvStatus" class="muted small" role="status" aria-live="polite" style="margin-top:10px">CSVの列：grade, subject, session, topic, question_type, question, options, answer, explanation</div>
 </div>
 <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:14px">
 <strong>スプレッドシートから直接貼り付け</strong>
-<p class="muted small">次の6列をこの順番でコピーして貼り付けてください（タブ区切り）。見出し行はあってもなくても大丈夫です。</p>
-<div class="muted small">学年　科目　回　問題　解答　解説</div>
-<div class="field"><textarea id="pasteQuestions" placeholder="小4	理科	17	水に溶けたとき電流を通す物質は？	電解質	水溶液中で電流を通す物質。"></textarea></div>
+<p class="muted small">次の7列をこの順番でコピーして貼り付けてください（タブ区切り）。見出し行はあってもなくても大丈夫です。</p>
+<div class="muted small">学年　科目　回　単元　問題　解答　解説</div>
+<div class="field"><textarea id="pasteQuestions" placeholder="小4	理科	17	水溶液	水に溶けたとき電流を通す物質は？	電解質	水溶液中で電流を通す物質。"></textarea></div>
 <div class="row"><button class="btn secondary" onclick="previewPastedTsv()">登録内容を確認</button><button class="btn" id="pasteCommitBtn" onclick="commitPastedTsv()" disabled>確認して登録</button><button class="btn ghost" onclick="clearPastedTsv()">クリア</button></div>
 <div id="pasteStatus" class="muted small" role="status" aria-live="polite" style="margin-top:10px"></div>
 <div id="pastePreview" class="card hide" style="margin-top:10px" aria-live="polite"></div>
@@ -687,7 +687,7 @@ function blobToDataUrl(blob){return new Promise((resolve,reject)=>{const r=new F
 async function exportData(){try{const images=[];for(const q of questions){if(!q.id)continue;const blob=await getQuestionImage(q.id);if(blob)images.push({id:q.id,data:await blobToDataUrl(blob),type:blob.type||'image/webp'})}const payload={version:2,exportedAt:new Date().toISOString(),questions,logs,images};const blob=new Blob([JSON.stringify(payload)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='risha-study-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);alert('バックアップを保存しました。問題'+questions.length+'問・学習記録'+logs.length+'件・画像'+images.length+'枚')}catch(err){console.error(err);alert('バックアップに失敗しました。画像やブラウザの空き容量を確認してください。')}}
 async function importData(e){const file=e.target.files[0];if(!file)return;try{const d=JSON.parse(await file.text());if(!d||!Array.isArray(d.questions))throw Error('問題データが見つかりません');const existingIds=new Set(questions.map(q=>q.id)),added=d.questions.filter(q=>q&&q.question&&q.answer&&(!q.id||!existingIds.has(q.id))).map(q=>({...q,id:q.id||uid()}));const addedIds=new Set(added.map(q=>q.id));const incomingLogs=Array.isArray(d.logs)?d.logs.filter(x=>x&&x.date&&x.subject&&typeof x.correct==='boolean') : [];const logIds=new Set(logs.map(x=>x.id).filter(Boolean));const mergedLogs=[...incomingLogs.filter(x=>!x.id||!logIds.has(x.id)),...logs];questions=[...added,...questions];logs=mergedLogs;if(Array.isArray(d.images)){for(const item of d.images){if(item&&addedIds.has(item.id)&&typeof item.data==='string'&&item.data.startsWith('data:image/')){const blob=await (await fetch(item.data)).blob();await putQuestionImage(item.id,blob)}}}persist();renderQuestions();alert(`復元しました。問題${added.length}問を追加、学習記録${incomingLogs.length}件を取り込み、画像${Array.isArray(d.images)?d.images.filter(x=>x&&addedIds.has(x.id)).length:0}枚を復元しました。`)}catch(err){console.error(err);alert('復元に失敗しました。バックアップファイルの形式や内容を確認してください。')}finally{e.target.value=''}}
 function downloadCsvTemplate(){
- const csv='grade,subject,session,question_type,question,options,answer,explanation\r\n小5,理科,17,multi_choice,水に溶けたとき電流を通すものを2つ選べ,食塩水|砂糖水|塩酸|エタノール水溶液,食塩水|塩酸,複数の正解は answer 欄を | で区切る\r\n';
+ const csv='grade,subject,session,topic,question_type,question,options,answer,explanation\r\n小5,理科,17,水溶液,multi_choice,水に溶けたとき電流を通すものを2つ選べ,食塩水|砂糖水|塩酸|エタノール水溶液,食塩水|塩酸,複数の正解は answer 欄を | で区切る\r\n';
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
  const url=URL.createObjectURL(blob);
  const a=document.createElement('a');
@@ -705,19 +705,21 @@ let pendingTsvImport=null;
 function parsePastedTsv(){
  const raw=document.getElementById('pasteQuestions').value.trim();if(!raw)throw Error('先に問題データを貼り付けてください。');
  const rows=raw.split(/\r?\n/).map(line=>line.split('\t').map(v=>v.trim())).filter(row=>row.some(v=>v));
- const norm=x=>String(x||'').trim().toLowerCase(),aliases={grade:['grade','学年'],subject:['subject','科目'],session:['session','回','回・区分'],unit:['unit','単元'],question_type:['question_type','回答形式','形式'],question:['question','問題','問題文'],options:['options','選択肢'],answer:['answer','正解','答え'],explanation:['explanation','解説']};
+ const norm=x=>String(x||'').trim().toLowerCase(),aliases={grade:['grade','学年'],subject:['subject','科目'],session:['session','回','回・区分'],topic:['topic','unit','単元'],question_type:['question_type','回答形式','形式'],question:['question','問題','問題文'],options:['options','選択肢'],answer:['answer','正解','答え'],explanation:['explanation','解説']};
  const headerKeys=new Map();Object.entries(aliases).forEach(([key,names])=>names.forEach(name=>headerKeys.set(norm(name),key)));
  const first=rows[0]||[],hasHeader=first.some(cell=>headerKeys.has(norm(cell)));let dataRows=rows,headerMap=null;
  if(hasHeader){dataRows=rows.slice(1);headerMap=first.map(cell=>headerKeys.get(norm(cell))||'');}
  const existing=new Set(questions.map(q=>[q.subject,q.unit,q.question,q.answer].join('\u241f'))),prepared=[],errors=[];let duplicates=0;
  dataRows.forEach((cols,index)=>{const lineNo=index+(hasHeader?2:1),d={};
  if(headerMap)headerMap.forEach((key,i)=>{if(key)d[key]=String(cols[i]??'').trim()});
- else if(cols.length>=8)[d.grade,d.subject,d.session,d.question_type,d.question,d.options,d.answer,d.explanation]=cols;
+ else if(cols.length>=9)[d.grade,d.subject,d.session,d.topic,d.question_type,d.question,d.options,d.answer,d.explanation]=cols;
+ else if(cols.length===8)[d.grade,d.subject,d.session,d.question_type,d.question,d.options,d.answer,d.explanation]=cols;
+ else if(cols.length===7){[d.grade,d.subject,d.session,d.topic,d.question,d.answer,d.explanation]=cols;d.question_type='word'}
  else if(cols.length>=6){[d.grade,d.subject,d.session,d.question,d.answer,d.explanation]=cols;d.question_type='word'}
  else{errors.push({line:lineNo,message:'列数が不足しています。'});return}
  const type=['choice','multi_choice'].includes(norm(d.question_type))?norm(d.question_type):'word',question=d.question||'',answer=d.answer||'',options=String(d.options||'').split('|').map(x=>x.trim()).filter(Boolean),correct=type==='multi_choice'?answer.split('|').map(x=>x.trim()).filter(Boolean):[answer];
  if(!d.grade||!['理科','社会'].includes(d.subject)||!d.session||!question||!answer||((type==='choice'||type==='multi_choice')&&(options.length<2||!correct.length||correct.some(x=>!options.includes(x))))){errors.push({line:lineNo,message:'学年・科目・回・問題・正解、または選択肢を確認してください。'});return}
- const session=normalizeSessionLabel(d.session),topic=d.unit||'',unit=[d.grade,session,topic].filter(Boolean).join('・'),key=[d.subject,unit,question,answer].join('\u241f');
+ const session=normalizeSessionLabel(d.session),topic=d.topic||'',unit=[d.grade,session,topic].filter(Boolean).join('・'),key=[d.subject,unit,question,answer].join('\u241f');
  if(existing.has(key)){duplicates++;return}existing.add(key);prepared.push({id:uid(),subject:d.subject,grade:d.grade,session,topic,unit,questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation:d.explanation||'',wrong:0,attempts:0,correct:0});
  });
  return {prepared,duplicates,errors,hasHeader,before:questions.length};
@@ -742,15 +744,15 @@ function importCsv(e){
  const file=e.target.files[0];if(!file)return;const status=document.getElementById('csvStatus');status.textContent='CSVを読み込んでいます…';
  const reader=new FileReader();reader.onload=()=>{try{const rows=parseCsv(String(reader.result||''));if(rows.length<2)throw new Error('見出し行とデータ行を含むCSVを選んでください。');
  const headers=rows.shift().map(x=>x.trim().toLowerCase()),idx={};headers.forEach((h,i)=>idx[h]=i);
- const aliases={grade:['grade','学年'],subject:['subject','科目'],session:['session','回'],unit:['unit','単元'],question_type:['question_type','回答形式','形式'],question:['question','問題','問題文'],options:['options','選択肢'],answer:['answer','正解','答え'],explanation:['explanation','解説']};
+ const aliases={grade:['grade','学年'],subject:['subject','科目'],session:['session','回'],topic:['topic','unit','単元'],question_type:['question_type','回答形式','形式'],question:['question','問題','問題文'],options:['options','選択肢'],answer:['answer','正解','答え'],explanation:['explanation','解説']};
  const get=(row,k)=>{let i=(aliases[k]||[k]).map(a=>idx[a]).find(v=>v!==undefined);return i===undefined?'':String(row[i]??'').trim()};
  if(!aliases.subject.some(a=>idx[a]!==undefined)||!aliases.question.some(a=>idx[a]!==undefined)||!aliases.answer.some(a=>idx[a]!==undefined))throw new Error('見出しに subject、question、answer が必要です。');
  const sep='\u241f',existing=new Set(questions.map(q=>[q.subject,q.unit,q.question,q.answer].join(sep)));let added=0,duplicates=0,invalid=0;
- rows.forEach(row=>{if(row.every(v=>!String(v||'').trim()))return;let subject=get(row,'subject'),grade=get(row,'grade'),session=get(row,'session'),unit=get(row,'unit'),question=get(row,'question'),type=get(row,'question_type').toLowerCase(),options=get(row,'options').split('|').map(x=>x.trim()).filter(Boolean),answer=get(row,'answer'),explanation=get(row,'explanation');
+ rows.forEach(row=>{if(row.every(v=>!String(v||'').trim()))return;let subject=get(row,'subject'),grade=get(row,'grade'),session=get(row,'session'),topic=get(row,'topic'),question=get(row,'question'),type=get(row,'question_type').toLowerCase(),options=get(row,'options').split('|').map(x=>x.trim()).filter(Boolean),answer=get(row,'answer'),explanation=get(row,'explanation');
  if(!['choice','multi_choice'].includes(type))type='word';let correct=type==='multi_choice'?answer.split('|').map(x=>x.trim()).filter(Boolean):[answer];
  if(!['理科','社会'].includes(subject)||!question||['word','choice','multi_choice'].includes(question.toLowerCase())||!answer||((type==='choice'||type==='multi_choice')&&(options.length<2||!correct.length||correct.some(a=>!options.includes(a))))){invalid++;return}
- if(!unit&&(grade||session)){let formatted=session?(session.startsWith('第')?session:'第'+session.replace(/回$/,'')+'回'):'';unit=[grade,formatted].filter(Boolean).join('・')}
- let key=[subject,unit,question,answer].join(sep);if(existing.has(key)){duplicates++;return}existing.add(key);questions.unshift({id:uid(),subject,unit,questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation,wrong:0,attempts:0,correct:0});added++;
+ let formatted=session?(session.startsWith('第')||!/^\d+$/.test(session)?session:'第'+session+'回'):'';const unit=[grade,formatted,topic].filter(Boolean).join('・')
+ let key=[subject,unit,question,answer].join(sep);if(existing.has(key)){duplicates++;return}existing.add(key);questions.unshift({id:uid(),subject,grade,session:formatted,topic,unit,questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation,wrong:0,attempts:0,correct:0});added++;
  });
  if(added){persist();renderQuestions()}status.textContent='登録完了：'+added+'問追加・'+duplicates+'問重複スキップ・'+invalid+'行読み込み対象外。';alert(status.textContent);
  }catch(err){status.textContent='読み込みエラー：'+err.message;alert(status.textContent)}e.target.value=''};reader.onerror=()=>{status.textContent='ファイルを読み込めませんでした。'};reader.readAsText(file,'UTF-8');
