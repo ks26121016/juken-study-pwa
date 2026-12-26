@@ -600,7 +600,7 @@ async function checkCloudRecordCounts(){
   diagnostic.style.borderColor="#16803c";
   diagnostic.style.background="#effaf2";
   diagnostic.style.color="#14532d";
-  diagnostic.textContent="【件数確認成功】\nFirebase："+firebaseConfig.projectId+"\nUID末尾："+user.uid.slice(-8)+"\nクラウドの問題："+qSnap.size+" 問\nクラウドの学習記録："+lSnap.size+" 件\nこの端末の問題："+questions.length+" 問";
+  const ids=questions.filter(x=>x&&x.id).map(x=>String(x.id));\n  const missingId=questions.filter(x=>!x||!x.id).length;\n  const duplicateId=ids.length-new Set(ids).size;\n  diagnostic.textContent="【件数確認成功】\\nFirebase："+firebaseConfig.projectId+"\\nUID末尾："+user.uid.slice(-8)+"\\nクラウドの問題："+qSnap.size+" 問\\nクラウドの学習記録："+lSnap.size+" 件\\nこの端末の問題："+questions.length+" 問\\n送信対象（IDあり）："+ids.length+" 問\\nIDなし："+missingId+" 問\\nID重複："+duplicateId+" 問";
   status.textContent="件数確認が完了しました。";
  }catch(error){
   console.error("Cloud count check failed:",error);
