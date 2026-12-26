@@ -127,8 +127,7 @@ function exportData(){let blob=new Blob([JSON.stringify({version:1,exportedAt:ne
 function importData(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!Array.isArray(d.questions))throw Error();let ids=new Set(questions.map(q=>q.id));let added=d.questions.filter(q=>q.question&&q.answer&&!ids.has(q.id)).map(q=>({...q,id:q.id||uid()}));questions=[...added,...questions];if(Array.isArray(d.logs))logs=[...d.logs,...logs].slice(0,500);persist();renderQuestions();alert(`${added.length}問を追加しました。`)}catch{alert('ファイル形式を確認してください。')}e.target.value=''};r.readAsText(file)}
 function downloadCsvTemplate(){
  const csv='grade,subject,session,question,answer,explanation\r\n';
- const bom=String.fromCharCode(0xFEFF);
- const blob=new Blob([bom,csv],{type:'text/csv;charset=utf-8'});
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
  const url=URL.createObjectURL(blob);
  const a=document.createElement('a');
  a.href=url;
