@@ -328,50 +328,19 @@ async function pushLocalChangesToCloud(){
  }
 }
 function startRealtimeCloudSync(user){
- cloudUnsubs.forEach(fn=>fn());cloudUnsubs=[];cloudSyncReady=false;cloudRemoteData={questions:new Map(),logs:new Map()};
+ cloudUnsubs.forEach(fn=>{try{fn()}catch(e){}});
+ cloudUnsubs=[];
+ cloudSyncReady=false;
+ cloudApplying=false;
+ cloudRemoteData={questions:new Map(),logs:new Map()};
  const status=document.getElementById("firebaseCloudStatus");
- if(status)status.textContent="Firestoreへ接続中…";
- const base=firestore.collection("users").doc(user.uid);
- let firstQ=false,firstL=false;
- const applySnapshot=(snap,col)=>{
-  if(cloudDownloadInProgress)return;
-  try{
-   cloudApplying=true;
-   const local=col==="questions"?questions:logs;
-   const map=new Map(local.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
-   snap.docChanges().forEach(change=>{
-    if(change.type==="removed"){cloudRemoteData[col].delete(change.doc.id);return;}
-    cloudRemoteData[col].set(change.doc.id,{...change.doc.data(),id:change.doc.id});
-    const id=change.doc.id;
-    if(change.type==="removed")return;
-    const remote={...change.doc.data(),id};
-    const current=map.get(id);
-    if(!current||Number(remote._syncUpdatedAt||0)>=Number(current._syncUpdatedAt||0))map.set(id,remote);
-   });
-   const merged=Array.from(map.values());
-   if(col==="questions")questions=merged;else logs=merged;
-   localStorage.setItem(col==="questions"?KEY:LOG,JSON.stringify(merged));
-   if(col==="questions")renderQuestions();
-   renderHome();renderStats();
-  }catch(error){
-   console.error("Firestore snapshot apply failed:",col,error);
-   showCloudSyncError({code:"snapshot-apply-failed",message:(col==="questions"?"問題":"学習記録")+"の反映に失敗："+(error.message||error)});
-  }finally{cloudApplying=false}
-  if(col==="questions")firstQ=true;
-  if(col==="logs")firstL=true;
-  if(firstQ&&firstL){
-   if(!cloudSyncReady){
-    cloudSyncReady=true;
-    if(status)status.textContent="同期準備完了。PC・スマホの端末データをクラウドへ自動保存します…";
-    scheduleCloudPush();
-   }
-  }else if(status){
-   status.textContent="Firestore接続中… "+(firstQ?"問題受信済み":"問題待ち")+"／"+(firstL?"学習記録受信済み":"学習記録待ち");
-  }
- };
- cloudUnsubs.push(base.collection("questions").onSnapshot(s=>applySnapshot(s,"questions"),err=>showCloudSyncError(err)));
- cloudUnsubs.push(base.collection("logs").onSnapshot(s=>applySnapshot(s,"logs"),err=>showCloudSyncError(err)));
+ if(status)status.textContent="自動同期を一時停止中です。過剰アクセス防止のため、クラウド操作を停止しています。端末内データは通常どおり利用できます。";
+ ["firebaseBackupBtn","firebaseDownloadBtn","firebaseCheckCloudBtn"].forEach(id=>{
+  const button=document.getElementById(id);
+  if(button){button.disabled=true;button.title="過剰アクセス防止のため一時停止中です";}
+ });
 }
+
 function showCloudSyncError(err){
  console.error("Firestore realtime sync error:",err);
  const el=document.getElementById("firebaseCloudStatus");
@@ -680,21 +649,7 @@ async function checkCloudRecordCounts(){
    base.collection("logs").get({source:"server"})
   ]);
   const qSnap=results[0],lSnap=results[1];
-  let writeProbeResult="未実施";
-  const probeRef=base.collection("_diagnostics").doc("write-probe-"+Date.now());
-  let probeTimer;
-  try{
-   await Promise.race([
-    probeRef.set({testedAt:Date.now(),purpose:"temporary-write-permission-check"}),
-    new Promise((_,reject)=>{probeTimer=setTimeout(()=>reject(Object.assign(new Error("テスト書き込みが15秒以内に完了しません"),{code:"write-probe-timeout"})),15000)})
-   ]);
-   clearTimeout(probeTimer);
-   writeProbeResult="成功（テスト文書を作成）";
-   try{await probeRef.delete();writeProbeResult+="・削除済み"}catch(cleanupError){writeProbeResult+="・テスト文書の削除失敗："+(cleanupError.code||cleanupError.message||cleanupError)}
-  }catch(writeError){
-   clearTimeout(probeTimer);
-   writeProbeResult="失敗 ["+(writeError.code||"unknown")+"] "+(writeError.message||writeError);
-  }
+  const writeProbeResult="停止中（過剰アクセス防止のためテスト書き込みを無効化）";
   diagnostic.style.borderColor="#16803c";
   diagnostic.style.background="#effaf2";
   diagnostic.style.color="#14532d";
