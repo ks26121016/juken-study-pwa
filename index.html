@@ -468,11 +468,25 @@ async function syncQuestionDifferencesBothWays(){
    await ref.doc(id).set({...JSON.parse(JSON.stringify(local.get(id))),_syncUpdatedAt:Date.now()});
    if(status)status.textContent="端末からクラウドへ追加中… "+(i+1)+"/"+localOnly.length+" 問";
   }
-  let imagesUploaded=0,imagesFailed=0;
+  let imagesUploaded=0,imagesFailed=0,imagesSkipped=0;
   for(let i=0;i<questions.length;i++){
    const question=questions[i];
-   try{const blob=await getQuestionImage(String(question.id));if(blob){await uploadQuestionImageToCloud(String(question.id),blob);imagesUploaded++;}}
-   catch(imageError){imagesFailed++;console.warn("Question image cloud upload failed:",question.id,imageError);}
+   try{
+    const id=String(question.id),blob=await getQuestionImage(id);
+    if(!blob)continue;
+    if(await isQuestionImageMarkedUploaded(id)){imagesSkipped++;continue;}
+    const imageRef=firebaseStorage.ref().child(`users/${user.uid}/questions/${id}/image.webp`);
+    try{
+     await imageRef.getMetadata();
+     markQuestionImageUploaded(id);
+     imagesSkipped++;
+    }catch(metadataError){
+     if(metadataError&&metadataError.code==="storage/object-not-found"){
+      await uploadQuestionImageToCloud(id,blob);
+      imagesUploaded++;
+     }else throw metadataError;
+    }
+   }catch(imageError){imagesFailed++;console.warn("Question image cloud upload failed:",question.id,imageError);}
   }
   const added=remoteOnly.map(id=>remote.get(id));
   if(added.length){
@@ -488,8 +502,8 @@ async function syncQuestionDifferencesBothWays(){
   const q=loadSyncQueue();
   q.questions.upsert=q.questions.upsert.filter(id=>!localOnly.includes(String(id)));
   saveSyncQueue(q);
-  if(status)status.textContent="問題・画像の同期完了：クラウドへ "+localOnly.length+" 問追加／端末へ "+remoteOnly.length+" 問追加／画像 "+imagesUploaded+" 枚保存。"+(imagesFailed?"画像保存失敗 "+imagesFailed+" 枚。":"")+(conflicts.length?" 同一IDの内容相違 "+conflicts.length+" 問は上書きせず保留。":"");
-  alert("問題・画像の同期が完了しました。\nクラウドへ追加："+localOnly.length+"問\nこの端末へ追加："+remoteOnly.length+"問\n画像をクラウドへ保存："+imagesUploaded+"枚"+(imagesFailed?"\n画像保存に失敗："+imagesFailed+"枚":"")+"\n同一IDの内容相違："+conflicts.length+"問（上書きなし）\nこの端末の問題数："+questions.length+"問");
+  if(status)status.textContent="問題・画像の同期完了：クラウドへ "+localOnly.length+" 問追加／端末へ "+remoteOnly.length+" 問追加／画像 "+imagesUploaded+" 枚を新規保存／既存 "+imagesSkipped+" 枚はスキップ。"+(imagesFailed?"画像保存失敗 "+imagesFailed+" 枚。":"")+(conflicts.length?" 同一IDの内容相違 "+conflicts.length+" 問は上書きせず保留。":"");
+  alert("問題・画像の同期が完了しました。\nクラウドへ追加："+localOnly.length+"問\nこの端末へ追加："+remoteOnly.length+"問\n新規画像をクラウドへ保存："+imagesUploaded+"枚／既存画像は再保存なし："+imagesSkipped+"枚"+(imagesFailed?"\n画像保存に失敗："+imagesFailed+"枚":"")+"\n同一IDの内容相違："+conflicts.length+"問（上書きなし）\nこの端末の問題数："+questions.length+"問");
  }catch(error){
   console.error("Bidirectional question diff sync failed:",error);
   if(status)status.textContent="差分同期エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明")+"。端末内データは保持しています。";
@@ -524,7 +538,10 @@ let pendingQuestionImage=null,removeExistingQuestionImage=false,quizImageUrl=nul
 function openQuestionImageDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open('risha-study-images',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('images'))r.result.createObjectStore('images')};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 async function putQuestionImage(id,blob){const db=await openQuestionImageDB();return new Promise((resolve,reject)=>{const tx=db.transaction('images','readwrite');tx.objectStore('images').put(blob,id);tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}})}
 async function getQuestionImage(id){const db=await openQuestionImageDB();return new Promise((resolve,reject)=>{const tx=db.transaction('images','readonly'),r=tx.objectStore('images').get(id);r.onsuccess=()=>{db.close();resolve(r.result||null)};r.onerror=()=>{db.close();reject(r.error)}})}
-async function uploadQuestionImageToCloud(id,blob){const user=firebaseAuth.currentUser;if(!user)throw Error("画像のクラウド保存にはGoogleログインが必要です。");const ref=firebaseStorage.ref().child(`users/${user.uid}/questions/${id}/image.webp`);await ref.put(blob,{contentType:blob.type||"image/webp"});return ref.fullPath}
+function questionImageUploadMarkerKey(){const user=firebaseAuth.currentUser;return user?"jukenStudy.cloudImageUploaded.v1."+user.uid:null}
+function isQuestionImageMarkedUploaded(id){const key=questionImageUploadMarkerKey();if(!key)return false;try{return (JSON.parse(localStorage.getItem(key)||"[]")).includes(String(id))}catch{return false}}
+function markQuestionImageUploaded(id){const key=questionImageUploadMarkerKey();if(!key)return;try{const ids=new Set(JSON.parse(localStorage.getItem(key)||"[]"));ids.add(String(id));localStorage.setItem(key,JSON.stringify([...ids]))}catch(error){console.warn("Image upload marker save failed:",error)}}
+async function uploadQuestionImageToCloud(id,blob){const user=firebaseAuth.currentUser;if(!user)throw Error("画像のクラウド保存にはGoogleログインが必要です。");const ref=firebaseStorage.ref().child(`users/${user.uid}/questions/${id}/image.webp`);await ref.put(blob,{contentType:blob.type||"image/webp"});markQuestionImageUploaded(id);return ref.fullPath}
 async function getQuestionImageFromCloud(id){const user=firebaseAuth.currentUser;if(!user)return null;const ref=firebaseStorage.ref().child(`users/${user.uid}/questions/${id}/image.webp`);try{const url=await ref.getDownloadURL();return url}catch(error){if(error&&error.code==="storage/object-not-found")return null;throw error}}
 async function deleteQuestionImage(id){const db=await openQuestionImageDB();return new Promise((resolve,reject)=>{const tx=db.transaction('images','readwrite');tx.objectStore('images').delete(id);tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}})}
 async function compressQuestionImage(file){if(!file||!file.type.startsWith('image/'))throw Error('画像ファイルを選択してください。');if(file.size>15*1024*1024)throw Error('画像は15MB以下にしてください。');const im=new Image(),url=URL.createObjectURL(file);try{await new Promise((a,b)=>{im.onload=a;im.onerror=b;im.src=url});const z=Math.min(1,1400/Math.max(im.naturalWidth,im.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(im.naturalWidth*z));cv.height=Math.max(1,Math.round(im.naturalHeight*z));cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);return await new Promise(resolve=>cv.toBlob(resolve,'image/webp',0.78))}finally{URL.revokeObjectURL(url)}}
