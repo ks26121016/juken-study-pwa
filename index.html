@@ -594,7 +594,7 @@ function renderQuizSessionFilters(reset=false){
  const sessions=[...new Set(questions.filter(q=>grade==='all'||getQuestionGrade(q)===grade).map(getQuestionSession).filter(Boolean))].sort((a,b)=>Number(a.match(/\d+/)?.[0]||0)-Number(b.match(/\d+/)?.[0]||0));
  const box=document.getElementById('quizSessions');
  const previous=new Set([...box.querySelectorAll('input:checked')].map(x=>x.value));
- box.innerHTML=sessions.map(v=>'<label style="display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#fff"><input type="checkbox" class="quiz-session-check" value="'+esc(v)+'" '+(reset||previous.size===0||previous.has(v)?'checked':'')+'>'+esc(v)+'</label>').join('');
+ box.innerHTML=sessions.map(v=>'<label style="display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#fff"><input type="checkbox" class="quiz-session-check" value="'+esc(v)+'" onchange="renderQuizTopicFilter()" '+(reset||previous.size===0||previous.has(v)?'checked':'')+'>'+esc(v)+'</label>').join('');
  document.getElementById('quizSessionHint').textContent=sessions.length?'チェックした回を出題します。すべて選択中なら回による絞り込みはしません。':'この学年には回が登録されていません。';
  renderQuizTopicFilter();
 }
