@@ -96,7 +96,7 @@
 <section id="quiz" class="panel">
 <div class="between"><div><h1 style="font-size:22px;margin:0">問題演習</h1><div class="muted" id="quizMeta">出題条件を選んでください。</div></div><button class="btn ghost" onclick="returnToQuizSetup()">戻る</button></div>
 <div id="quizSetup" class="card" style="margin-top:14px">
-<div class="field"><label>科目</label><select id="quizSubject"><option>すべて</option><option>理科</option><option>社会</option></select></div>
+<div class="field"><label>科目</label><select id="quizSubject" onchange="renderQuizSessionFilters(true)"><option>すべて</option><option>理科</option><option>社会</option></select></div>
 <div class="field"><label>学年</label><select id="quizGrade" onchange="renderQuizSessionFilters(true)"><option value="all">すべての学年</option></select></div>
 <div class="field"><label>回（複数選択可）</label><div class="row" style="margin-bottom:6px"><button type="button" class="btn ghost small" onclick="setQuizSessions(true)">すべて選択</button><button type="button" class="btn ghost small" onclick="setQuizSessions(false)">すべて解除</button></div><div id="quizSessions" class="row" style="gap:8px"></div><div class="muted small" id="quizSessionHint">選択した回の問題を出題します。</div></div>
 <div class="field"><label>出題範囲</label><select id="quizScope"><option value="all">すべての問題</option><option value="review">復習待ちのみ</option></select></div>
@@ -596,8 +596,17 @@ function renderQuizSessionFilters(reset=false){
  const previous=new Set([...box.querySelectorAll('input:checked')].map(x=>x.value));
  box.innerHTML=sessions.map(v=>'<label style="display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#fff"><input type="checkbox" class="quiz-session-check" value="'+esc(v)+'" '+(reset||previous.size===0||previous.has(v)?'checked':'')+'>'+esc(v)+'</label>').join('');
  document.getElementById('quizSessionHint').textContent=sessions.length?'チェックした回を出題します。すべて選択中なら回による絞り込みはしません。':'この学年には回が登録されていません。';
+ renderQuizTopicFilter();
 }
-function setQuizSessions(checked){document.querySelectorAll('.quiz-session-check').forEach(x=>x.checked=checked)}
+function renderQuizTopicFilter(){
+ const el=document.getElementById('quizTopic');if(!el)return;
+ const previous=el.value||'all',subject=document.getElementById('quizSubject').value,grade=document.getElementById('quizGrade').value;
+ const checks=[...document.querySelectorAll('.quiz-session-check')],sessions=checks.filter(x=>x.checked).map(x=>x.value),allSessions=checks.length===0||sessions.length===checks.length;
+ const topics=[...new Set(questions.filter(q=>(subject==='すべて'||q.subject===subject)&&(grade==='all'||getQuestionGrade(q)===grade)&&(allSessions||sessions.includes(getQuestionSession(q)))).map(getQuestionTopic).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'));
+ el.innerHTML='<option value="all">すべての単元</option>'+topics.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('');
+ el.value=topics.includes(previous)?previous:'all';
+}
+function setQuizSessions(checked){document.querySelectorAll('.quiz-session-check').forEach(x=>x.checked=checked);renderQuizTopicFilter()}
 function returnToQuizSetup(){
  document.getElementById('quizArea').classList.add('hide');
  document.getElementById('quizResult').classList.add('hide');
@@ -619,13 +628,14 @@ function startReviewFromLastSession(){
  renderQuizSessionFilters(true);
  const selected=new Set(lastQuizConditions.sessions);
  document.querySelectorAll('.quiz-session-check').forEach(x=>{x.checked=selected.has(x.value)});
+ renderQuizTopicFilter();document.getElementById('quizTopic').value=lastQuizConditions.topic||'all';
 }
 function beginQuiz(){
- const s=document.getElementById('quizSubject').value,grade=document.getElementById('quizGrade').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;
+ const s=document.getElementById('quizSubject').value,grade=document.getElementById('quizGrade').value,topic=document.getElementById('quizTopic').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;
  const checks=[...document.querySelectorAll('.quiz-session-check')],selected=checks.filter(x=>x.checked).map(x=>x.value),allSessions=checks.length===0||selected.length===checks.length;
  if(checks.length&&selected.length===0){alert('出題する回を1つ以上選択してください。');return}
- lastQuizConditions={subject:s,grade,sessions:selected.slice()};
- let pool=questions.filter(q=>(s==='すべて'||q.subject===s)&&(grade==='all'||getQuestionGrade(q)===grade)&&(allSessions||selected.includes(getQuestionSession(q)))&&(scope==='all'||q.wrong>0));
+ lastQuizConditions={subject:s,grade,topic,sessions:selected.slice()};
+ let pool=questions.filter(q=>(s==='すべて'||q.subject===s)&&(grade==='all'||getQuestionGrade(q)===grade)&&(allSessions||selected.includes(getQuestionSession(q)))&&(topic==='all'||getQuestionTopic(q)===topic)&&(scope==='all'||q.wrong>0));
  if(!pool.length){alert('選択した条件に該当する問題がありません。学年・回・科目・出題範囲を確認してください。');return}
  pool=pool.sort(()=>Math.random()-.5);quizItems=count==='all'?pool:pool.slice(0,Number(count));quizIndex=0;quizCorrect=0;
  document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showQuestion();
