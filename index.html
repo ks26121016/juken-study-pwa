@@ -596,7 +596,7 @@ async function checkCloudRecordCounts(){
  }catch(error){
   console.error("Cloud count check failed:",error);
   status.textContent="件数確認エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
-  alert("クラウド件数を確認できませんでした。画面のエラー表示を確認してください。");
+  alert("クラウド件数の確認に失敗しました。\n\nエラーコード："+(error.code||"unknown")+"\n詳細："+(error.message||String(error))+"\n\nFirebaseプロジェクト："+(firebaseApp.options.projectId||"不明")+"\nユーザーID末尾："+user.uid.slice(-8));
  }finally{
   button.disabled=false;
  }
