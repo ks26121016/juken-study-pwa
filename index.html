@@ -212,7 +212,7 @@ function addDemoLogs(){
   }
  }
  for(let i=items.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[items[i],items[j]]=[items[j],items[i]]}
- logs=[...items,...logs.filter(x=>!x.testData)].slice(0,500);persist();const s=document.getElementById('demoLogStatus');if(s)s.textContent='仮ログ300件（1日10問）を登録しました。理科・社会と正誤はランダムです。';
+ logs=[...items,...logs.filter(x=>!x.testData)];persist();const s=document.getElementById('demoLogStatus');if(s)s.textContent='仮ログ300件（1日10問）を登録しました。理科・社会と正誤はランダムです。';
 }
 function removeDemoLogs(){const n=logs.filter(x=>x.testData).length;if(!n){const s=document.getElementById('demoLogStatus');if(s)s.textContent='削除する仮ログはありません。';return}if(!confirm('仮ログ'+n+'件を削除します。実際の学習記録は削除されません。'))return;logs=logs.filter(x=>!x.testData);persist();const s=document.getElementById('demoLogStatus');if(s)s.textContent='仮ログ'+n+'件を削除しました。'}
 function renderStats(){
