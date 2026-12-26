@@ -68,6 +68,15 @@
 <div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
 </div>
 <div class="row" style="margin:14px 0"><input id="searchQuestions" placeholder="問題・単元を検索" oninput="renderQuestions()" style="flex:1;min-width:150px;padding:10px;border:1px solid #ccd6e1;border-radius:10px"><select id="filterSubject" onchange="renderQuestions()" style="padding:10px;border:1px solid #ccd6e1;border-radius:10px"><option value="すべて">全科目</option><option>理科</option><option>社会</option></select></div>
+<div class="card" style="margin:10px 0;padding:12px">
+<div class="between"><strong>一括削除</strong><span id="selectedQuestionCount" class="muted small">0問選択中</span></div>
+<div class="row" style="margin-top:9px">
+<button class="btn ghost small" onclick="selectVisibleQuestions(true)">表示中をすべて選択</button>
+<button class="btn ghost small" onclick="selectVisibleQuestions(false)">選択解除</button>
+<button class="btn danger small" onclick="deleteSelectedQuestions()">選択した問題を削除</button>
+</div>
+<div class="muted small" style="margin-top:7px">検索・科目フィルターで絞り込んでから選択すると、テストデータだけをまとめて削除できます。</div>
+</div>
 <div id="questionList" class="card"><div class="empty">まだ問題がありません。</div></div>
 <div class="section-title">問題データの入出力</div>
 <div class="card">
@@ -120,7 +129,18 @@ function toggleOptionsField(){document.getElementById('optionsField').classList.
 function saveQuestion(){let id=document.getElementById('editId').value,type=document.getElementById('fQuestionType').value,options=document.getElementById('fOptions').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);let q={id:id||uid(),subject:document.getElementById('fSubject').value,unit:document.getElementById('fUnit').value.trim(),questionType:type,options:type==='choice'?options:[],question:document.getElementById('fQuestion').value.trim(),answer:document.getElementById('fAnswer').value.trim(),explanation:document.getElementById('fExplanation').value.trim(),wrong:0,attempts:0,correct:0};if(!q.question||!q.answer){alert('問題と正解を入力してください。');return}if(type==='choice'&&(options.length<2||!options.includes(q.answer))){alert('選択肢を2つ以上入力し、正解と同じ文字列を選択肢にも入れてください。');return}if(id){let old=questions.find(x=>x.id===id);q.wrong=old.wrong;q.attempts=old.attempts;q.correct=old.correct;questions=questions.map(x=>x.id===id?q:x)}else questions.unshift(q);persist();closeEditor();renderQuestions()}
 function editQuestion(id){let q=questions.find(x=>x.id===id);if(!q)return;document.getElementById('editor').classList.remove('hide');document.getElementById('editorTitle').textContent='問題を編集';document.getElementById('editId').value=q.id;document.getElementById('fSubject').value=q.subject;document.getElementById('fUnit').value=q.unit;document.getElementById('fQuestion').value=q.question;document.getElementById('fAnswer').value=q.answer;document.getElementById('fExplanation').value=q.explanation;document.getElementById('fQuestionType').value=q.questionType||'word';document.getElementById('fOptions').value=(q.options||[]).join('\n');toggleOptionsField();document.getElementById('editor').scrollIntoView({behavior:'smooth'})}
 function deleteQuestion(id){if(confirm('この問題を削除しますか？')){questions=questions.filter(q=>q.id!==id);persist();renderQuestions()}}
-function renderQuestions(){let s=document.getElementById('searchQuestions').value.toLowerCase(),f=document.getElementById('filterSubject').value;let arr=questions.filter(q=>(f==='すべて'||q.subject===f)&&(`${q.question} ${q.unit} ${q.answer}`).toLowerCase().includes(s));let el=document.getElementById('questionList');if(!arr.length){el.innerHTML='<div class="empty">該当する問題がありません。</div>';return}el.innerHTML=arr.map(q=>`<div class="list-item"><div class="between"><div class="row"><span class="pill ${q.subject==='理科'?'science':'social'}">${esc(q.subject)}</span><span class="muted small">${esc(q.unit||'単元未設定')}</span></div><div class="row"><button class="btn ghost small" onclick="editQuestion('${q.id}')">編集</button><button class="btn danger small" onclick="deleteQuestion('${q.id}')">削除</button></div></div><div style="font-weight:700;margin:8px 0">${esc(q.question)}</div><div class="muted small">正解 ${q.correct} / 解答 ${q.attempts} ・復習 ${q.wrong}回</div></div>`).join('')}
+let selectedQuestionIds=new Set();
+function updateSelectedQuestionCount(){const el=document.getElementById('selectedQuestionCount');if(el)el.textContent=selectedQuestionIds.size+'問選択中'}
+function selectVisibleQuestions(checked){document.querySelectorAll('.question-select').forEach(el=>{el.checked=checked;if(checked)selectedQuestionIds.add(el.value);else selectedQuestionIds.delete(el.value)});updateSelectedQuestionCount()}
+function toggleQuestionSelection(id,checked){if(checked)selectedQuestionIds.add(id);else selectedQuestionIds.delete(id);updateSelectedQuestionCount()}
+function deleteSelectedQuestions(){
+ const ids=[...selectedQuestionIds].filter(id=>questions.some(q=>q.id===id));
+ if(!ids.length){alert('削除する問題を選択してください。');return}
+ if(!confirm(ids.length+'問を削除します。この操作は取り消せません。よろしいですか？'))return;
+ const remove=new Set(ids);questions=questions.filter(q=>!remove.has(q.id));selectedQuestionIds.clear();persist();renderQuestions();alert(ids.length+'問を削除しました。');
+}
+function renderQuestions(){let s=document.getElementById('searchQuestions').value.toLowerCase(),f=document.getElementById('filterSubject').value;let arr=questions.filter(q=>(f==='すべて'||q.subject===f)&&(`${q.question} ${q.unit} ${q.answer}`).toLowerCase().includes(s));let el=document.getElementById('questionList');if(!arr.length){el.innerHTML='<div class="empty">該当する問題がありません。</div>';updateSelectedQuestionCount();return}el.innerHTML=arr.map(q=>`<div class="list-item"><div class="between"><div class="row"><label style="display:inline-flex;align-items:center;gap:5px"><input type="checkbox" class="question-select" value="${esc(q.id)}" ${selectedQuestionIds.has(q.id)?'checked':''} onchange="toggleQuestionSelection(this.value,this.checked)"><span class="muted small">選択</span></label><span class="pill ${q.subject==='理科'?'science':'social'}">${esc(q.subject)}</span><span class="muted small">${esc(q.unit||'単元未設定')}</span></div><div class="row"><button class="btn ghost small" onclick="editQuestion('${q.id}')">編集</button><button class="btn danger small" onclick="deleteQuestion('${q.id}')">削除</button></div></div><div style="font-weight:700;margin:8px 0">${esc(q.question)}</div><div class="muted small">正解 ${q.correct} / 解答 ${q.attempts} ・復習 ${q.wrong}回</div></div>`).join('');updateSelectedQuestionCount()}
+
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function normalizeQuizDigits(value){return String(value??'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).trim()}
 function getQuestionGrade(q){
