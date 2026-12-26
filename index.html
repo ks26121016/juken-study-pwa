@@ -72,7 +72,7 @@
 <section id="firebaseAuthPanel" class="card" style="margin:12px 16px 0;padding:12px 16px">
 <div class="between" style="align-items:center;gap:10px">
 <div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="overflow-wrap:anywhere"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div><div id="firebaseDiagnosticStatus" class="small" role="status" style="display:none;margin-top:8px;padding:10px;border:2px solid #b42318;border-radius:8px;background:#fff4f2;color:#8a1c13;white-space:pre-wrap;font-weight:600"></div></div>
-<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseBackupBtn" class="btn hide" type="button">端末データをクラウドへ初回保存</button><button id="firebaseDownloadBtn" class="btn secondary hide" type="button">クラウドの問題・学習記録をこの端末に読み込む</button><button id="firebaseCheckCloudBtn" class="btn secondary hide" type="button">クラウドの登録件数を確認</button></div>
+<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseBackupBtn" class="btn hide" type="button">端末データをクラウドへ初回保存</button><button id="firebaseDownloadBtn" class="btn secondary hide" type="button">クラウドの問題・学習記録をこの端末に読み込む</button><button id="firebaseCheckCloudBtn" class="btn secondary hide" type="button">クラウドの登録件数を確認</button><button id="firebaseDeltaSyncBtn" class="btn secondary hide" type="button" disabled>未同期の問題3問を送信（準備中）</button></div>
 </div>
 </section>
 
@@ -234,6 +234,7 @@ firebaseAuth.onAuthStateChanged(user => {
     document.getElementById("firebaseBackupBtn").classList.remove("hide");
     document.getElementById("firebaseDownloadBtn").classList.remove("hide");
     document.getElementById("firebaseCheckCloudBtn").classList.remove("hide");
+    document.getElementById("firebaseDeltaSyncBtn").classList.remove("hide");
     startRealtimeCloudSync(user);
   } else {
     status.textContent="未ログイン。ログインするとクラウド同期を利用できます。";
@@ -243,6 +244,7 @@ firebaseAuth.onAuthStateChanged(user => {
     document.getElementById("firebaseBackupBtn").classList.add("hide");
     document.getElementById("firebaseDownloadBtn").classList.add("hide");
     document.getElementById("firebaseCheckCloudBtn").classList.add("hide");
+    document.getElementById("firebaseDeltaSyncBtn").classList.add("hide");
   }
 });
 </script>
@@ -373,6 +375,48 @@ function startRealtimeCloudSync(user){
   if(button){button.disabled=true;button.title="新しい差分同期の検証が完了するまで停止中です";}
  });
 }
+
+const DELTA_QUESTION_SYNC_ENABLED=false;
+async function sendQueuedQuestionUpserts(){
+ const status=document.getElementById("firebaseCloudStatus");
+ if(!DELTA_QUESTION_SYNC_ENABLED){
+  if(status)status.textContent="差分送信は準備済みですが、Firestore利用枠の回復確認前のため停止中です。";
+  return;
+ }
+ const user=firebaseAuth.currentUser;
+ if(!user){if(status)status.textContent="Googleログインが必要です。";return}
+ const queue=loadSyncQueue();
+ if(queue.questions.deleted.length||queue.logs.upsert.length||queue.logs.deleted.length){
+  if(status)status.textContent="安全確認のため停止：問題の追加以外の未同期変更があります。";
+  return;
+ }
+ const ids=[...new Set(queue.questions.upsert)];
+ if(!ids.length){if(status)status.textContent="送信対象の問題はありません。";return}
+ const localById=new Map(questions.filter(q=>q&&q.id).map(q=>[String(q.id),q]));
+ const items=ids.map(id=>({id,item:localById.get(String(id))}));
+ if(items.some(x=>!x.item)){if(status)status.textContent="安全確認のため停止：端末に存在しない問題IDがあります。";return}
+ if(!confirm("未同期の問題 "+items.length+" 問だけをクラウドに追加します。既存データ・学習記録には触れません。送信しますか？"))return;
+ const button=document.getElementById("firebaseDeltaSyncBtn");
+ button.disabled=true;
+ try{
+  const base=firestore.collection("users").doc(user.uid);
+  for(const entry of items){
+   const data={...JSON.parse(JSON.stringify(entry.item)),_syncUpdatedAt:Date.now()};
+   await base.collection("questions").doc(entry.id).set(data,{merge:true});
+   const latest=loadSyncQueue();
+   latest.questions.upsert=latest.questions.upsert.filter(id=>String(id)!==entry.id);
+   saveSyncQueue(latest);
+   if(status)status.textContent="差分送信中："+(items.indexOf(entry)+1)+" / "+items.length+" 問";
+  }
+  if(status)status.textContent="差分送信完了："+items.length+" 問。端末内データは保持されています。";
+ }catch(error){
+  console.error("Question delta sync failed:",error);
+  if(status)status.textContent="差分送信エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明")+"。未完了分は未同期リストに残しています。";
+ }finally{
+  button.disabled=true;
+ }
+}
+document.getElementById("firebaseDeltaSyncBtn").addEventListener("click",sendQueuedQuestionUpserts);
 
 function showCloudSyncError(err){
  console.error("Firestore realtime sync error:",err);
