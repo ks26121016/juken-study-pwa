@@ -82,6 +82,14 @@
 </div>
 <div id="csvStatus" class="muted small" role="status" aria-live="polite" style="margin-top:10px">CSVの列：subject, unit, question, answer, explanation</div>
 </div>
+<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:14px">
+<strong>スプレッドシートから直接貼り付け</strong>
+<p class="muted small">次の6列をこの順番でコピーして貼り付けてください（タブ区切り）。見出し行はあってもなくても大丈夫です。</p>
+<div class="muted small">学年　科目　回　問題　解答　解説</div>
+<div class="field"><textarea id="pasteQuestions" placeholder="小4	理科	17	水に溶けたとき電流を通す物質は？	電解質	水溶液中で電流を通す物質。"></textarea></div>
+<div class="row"><button class="btn" onclick="importPastedTsv()">貼り付けた問題を登録</button><button class="btn ghost" onclick="document.getElementById('pasteQuestions').value='';document.getElementById('pasteStatus').textContent=''">クリア</button></div>
+<div id="pasteStatus" class="muted small" role="status" aria-live="polite" style="margin-top:10px"></div>
+</div>
 <div class="muted small" style="margin-top:12px">※読み込みは既存データに追加します。同じ科目・単元・問題・答えの組み合わせは重複登録しません。</div>
 </div>
 </section>
@@ -125,6 +133,30 @@ function parseCsv(text){
  text=text.replace(/^\uFEFF/,'');const rows=[];let row=[],field='',quoted=false;
  for(let i=0;i<text.length;i++){const c=text[i],next=text[i+1];if(quoted){if(c==='"'&&next==='"'){field+='"';i++}else if(c==='"'){quoted=false}else{field+=c}}else{if(c==='"'&&field===''){quoted=true}else if(c===','){row.push(field);field=''}else if(c==='\n'){row.push(field);rows.push(row);row=[];field=''}else if(c==='\r'){if(next==='\n')i++;row.push(field);rows.push(row);row=[];field=''}else{field+=c}}}
  if(quoted)throw new Error('CSVの引用符が閉じられていません。');if(field.length||row.length){row.push(field);rows.push(row)}return rows;
+}
+function importPastedTsv(){
+ const input=document.getElementById('pasteQuestions');const status=document.getElementById('pasteStatus');const raw=input.value.trim();
+ if(!raw){status.textContent='先に問題データを貼り付けてください。';return}
+ const rows=raw.split(/\r?\n/).map(line=>line.split('\t').map(v=>v.trim())).filter(row=>row.some(v=>v));
+ if(!rows.length){status.textContent='読み込める行がありません。';return}
+ const first=rows[0].map(v=>v.toLowerCase());
+ if(first[0]==='学年'||first[1]==='科目'||first[0]==='grade')rows.shift();
+ let added=0,duplicates=0,invalid=0;
+ const existing=new Set(questions.map(q=>[q.subject,q.unit,q.question,q.answer].map(x=>String(x||'').trim()).join('\u241f')));
+ rows.forEach(cols=>{
+  if(cols.length<5){invalid++;return}
+  const grade=cols[0],subject=cols[1],session=cols[2],question=cols[3],answer=cols[4],explanation=cols[5]||'';
+  if(!grade||!['理科','社会'].includes(subject)||!session||!question||!answer){invalid++;return}
+  const normalizedSession=session.startsWith('第')?session:('第'+session.replace(/回$/,'')+'回');
+  const unit=grade+'・'+normalizedSession;
+  const key=[subject,unit,question,answer].join('\u241f');
+  if(existing.has(key)){duplicates++;return}
+  existing.add(key);
+  questions.unshift({id:uid(),subject,unit,question,answer,explanation,wrong:0,attempts:0,correct:0});
+  added++;
+ });
+ if(added){persist();renderQuestions()}
+ status.textContent='登録完了：'+added+'問追加・'+duplicates+'問重複スキップ・'+invalid+'行読み込み対象外。';
 }
 function importCsv(e){
  const file=e.target.files[0];if(!file)return;const status=document.getElementById('csvStatus');status.textContent='CSVを読み込んでいます…';
