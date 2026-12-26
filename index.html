@@ -514,22 +514,43 @@ function importPastedTsv(){
  if(!raw){status.textContent='先に問題データを貼り付けてください。';return}
  const rows=raw.split(/\r?\n/).map(line=>line.split('\t').map(v=>v.trim())).filter(row=>row.some(v=>v));
  const norm=x=>String(x||'').trim().toLowerCase();
- const headerNames=new Set(['grade','subject','session','question_type','question','options','answer','explanation','学年','科目','回','回答形式','問題','問題文','選択肢','正解','答え','解説']);
- const hasHeader=rows.length>0&&rows[0].some(cell=>headerNames.has(norm(cell)));
- if(hasHeader)rows.shift();
+ const aliases={
+  grade:['grade','学年'],subject:['subject','科目'],session:['session','回'],
+  question_type:['question_type','回答形式','形式'],question:['question','問題','問題文'],
+  options:['options','選択肢'],answer:['answer','正解','答え'],explanation:['explanation','解説']
+ };
+ const headerKeys=new Map();
+ Object.entries(aliases).forEach(([key,names])=>names.forEach(name=>headerKeys.set(norm(name),key)));
+ const first=rows[0]||[];
+ const hasHeader=first.some(cell=>headerKeys.has(norm(cell)));
+ let dataRows=rows,headerMap=null;
+ if(hasHeader){
+  dataRows=rows.slice(1);
+  headerMap=first.map(cell=>headerKeys.get(norm(cell))||'');
+ }
  let added=0,duplicates=0,invalid=0;
  const sep='\u241f',existing=new Set(questions.map(q=>[q.subject,q.unit,q.question,q.answer].join(sep)));
- rows.forEach(cols=>{
-  let d={};
-  if(cols.length>=8)[d.grade,d.subject,d.session,d.question_type,d.question,d.options,d.answer,d.explanation]=cols;
-  else if(cols.length>=6){[d.grade,d.subject,d.session,d.question,d.answer,d.explanation]=cols;d.question_type='word'}
-  else{invalid++;return}
-  let type=['choice','multi_choice'].includes(norm(d.question_type))?norm(d.question_type):'word',question=d.question,answer=d.answer||'',options=String(d.options||'').split('|').map(x=>x.trim()).filter(Boolean),correct=type==='multi_choice'?answer.split('|').map(x=>x.trim()).filter(Boolean):[answer];
-  if(!d.grade||!['理科','社会'].includes(d.subject)||!d.session||!question||['word','choice','multi_choice'].includes(norm(question))||!answer||((type==='choice'||type==='multi_choice')&&(options.length<2||!correct.length||correct.some(a=>!options.includes(a))))){invalid++;return}
-  const session=d.session.startsWith('第')?d.session:'第'+d.session.replace(/回$/,'')+'回',unit=[d.grade,session].join('・'),key=[d.subject,unit,question,answer].join(sep);
+ dataRows.forEach(cols=>{
+  const d={};
+  if(headerMap){
+   headerMap.forEach((key,i)=>{if(key)d[key]=String(cols[i]??'').trim()});
+  }else if(cols.length>=8){
+   [d.grade,d.subject,d.session,d.question_type,d.question,d.options,d.answer,d.explanation]=cols;
+  }else if(cols.length>=6){
+   [d.grade,d.subject,d.session,d.question,d.answer,d.explanation]=cols;d.question_type='word';
+  }else{invalid++;return}
+  const type=['choice','multi_choice'].includes(norm(d.question_type))?norm(d.question_type):'word';
+  const question=d.question||'',answer=d.answer||'';
+  const options=String(d.options||'').split('|').map(x=>x.trim()).filter(Boolean);
+  const correct=type==='multi_choice'?answer.split('|').map(x=>x.trim()).filter(Boolean):[answer];
+  if(!d.grade||!['理科','社会'].includes(d.subject)||!d.session||!question||!answer||
+    ((type==='choice'||type==='multi_choice')&&(options.length<2||!correct.length||correct.some(a=>!options.includes(a))))){invalid++;return}
+  const session=d.session.startsWith('第')?d.session:'第'+d.session.replace(/回$/,'')+'回';
+  const unit=[d.grade,session].join('・'),key=[d.subject,unit,question,answer].join(sep);
   if(existing.has(key)){duplicates++;return}
   existing.add(key);
-  questions.unshift({id:uid(),subject:d.subject,unit,questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation:d.explanation||'',wrong:0,attempts:0,correct:0});added++;
+  questions.unshift({id:uid(),subject:d.subject,unit,questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation:d.explanation||'',wrong:0,attempts:0,correct:0});
+  added++;
  });
  if(added){persist();renderQuestions()}
  status.textContent='登録完了：'+added+'問追加・'+duplicates+'問重複スキップ・'+invalid+'行読み込み対象外。'+(hasHeader?'（ヘッダー行は読み飛ばしました）':'');
