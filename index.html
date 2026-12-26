@@ -277,12 +277,13 @@ async function pushLocalChangesToCloud(){
 }
 function startRealtimeCloudSync(user){
  cloudUnsubs.forEach(fn=>fn());cloudUnsubs=[];cloudSyncReady=false;
+ const status=document.getElementById("firebaseCloudStatus");
+ if(status)status.textContent="Firestoreへ接続中…";
  const base=firestore.collection("users").doc(user.uid);
- let firstQ=true,firstL=true;
+ let firstQ=false,firstL=false;
  const applySnapshot=(snap,col)=>{
-  if(cloudApplying)return;
-  cloudApplying=true;
   try{
+   cloudApplying=true;
    const local=col==="questions"?questions:logs;
    const map=new Map(local.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
    snap.docChanges().forEach(change=>{
@@ -297,14 +298,18 @@ function startRealtimeCloudSync(user){
    localStorage.setItem(col==="questions"?KEY:LOG,JSON.stringify(merged));
    if(col==="questions")renderQuestions();
    renderHome();renderStats();
+  }catch(error){
+   console.error("Firestore snapshot apply failed:",col,error);
+   showCloudSyncError({code:"snapshot-apply-failed",message:(col==="questions"?"問題":"学習記録")+"の反映に失敗："+(error.message||error)});
   }finally{cloudApplying=false}
-  if(col==="questions"&&firstQ){firstQ=false}
-  if(col==="logs"&&firstL){firstL=false}
-  if(!firstQ&&!firstL){
+  if(col==="questions")firstQ=true;
+  if(col==="logs")firstL=true;
+  if(firstQ&&firstL){
    cloudSyncReady=true;
-   const el=document.getElementById("firebaseCloudStatus");
-   if(el)el.textContent="自動同期中。問題 "+questions.length+" 問・学習記録 "+logs.length+" 件";
+   if(status)status.textContent="自動同期中。問題 "+questions.length+" 問・学習記録 "+logs.length+" 件"+(snap.metadata&&snap.metadata.fromCache?"（端末キャッシュから接続）":"");
    scheduleCloudPush();
+  }else if(status){
+   status.textContent="Firestore接続中… "+(firstQ?"問題受信済み":"問題待ち")+"／"+(firstL?"学習記録受信済み":"学習記録待ち");
   }
  };
  cloudUnsubs.push(base.collection("questions").onSnapshot(s=>applySnapshot(s,"questions"),err=>showCloudSyncError(err)));
