@@ -72,7 +72,7 @@
 <section id="firebaseAuthPanel" class="card" style="margin:12px 16px 0;padding:12px 16px">
 <div class="between" style="align-items:center;gap:10px">
 <div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="overflow-wrap:anywhere"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div></div>
-<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseBackupBtn" class="btn hide" type="button">端末データをクラウドへ初回保存</button></div>
+<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseBackupBtn" class="btn hide" type="button">端末データをクラウドへ初回保存</button><button id="firebaseDownloadBtn" class="btn secondary hide" type="button">クラウドの問題・学習記録をこの端末に読み込む</button></div>
 </div>
 </section>
 
@@ -231,12 +231,14 @@ firebaseAuth.onAuthStateChanged(user => {
     login.classList.add("hide");
     logout.classList.remove("hide");
     document.getElementById("firebaseBackupBtn").classList.remove("hide");
+    document.getElementById("firebaseDownloadBtn").classList.remove("hide");
   } else {
     status.textContent="未ログイン。ログインするとクラウド同期を利用できます。";
     email.textContent="";
     login.classList.remove("hide");
     logout.classList.add("hide");
     document.getElementById("firebaseBackupBtn").classList.add("hide");
+    document.getElementById("firebaseDownloadBtn").classList.add("hide");
   }
 });
 </script>
@@ -454,6 +456,39 @@ async function uploadLocalDataToFirestore(){
  }finally{button.disabled=false}
 }
 document.getElementById("firebaseBackupBtn").addEventListener("click",uploadLocalDataToFirestore);
+
+async function downloadCloudDataToDevice(){
+ const user=firebaseAuth.currentUser;
+ const status=document.getElementById("firebaseCloudStatus");
+ const button=document.getElementById("firebaseDownloadBtn");
+ if(!user){alert("先にGoogleログインしてください。");return}
+ if(!confirm("クラウドの問題・学習記録をこの端末に読み込みます。\n\n端末にしかないデータは残し、同じIDのデータはクラウド側の内容を優先します。端末内のデータを削除することはありません。\n\n続けますか？"))return;
+ button.disabled=true;status.textContent="クラウドのデータを読み込んでいます…";
+ try{
+  const base=firestore.collection("users").doc(user.uid);
+  const [qSnap,lSnap]=await Promise.all([base.collection("questions").get(),base.collection("logs").get()]);
+  const cloudQuestions=qSnap.docs.map(d=>({...d.data(),id:d.data().id||d.id}));
+  const cloudLogs=lSnap.docs.map(d=>({...d.data(),id:d.data().id||d.id}));
+  const mergeById=(cloud,local)=>{
+   const map=new Map();
+   cloud.forEach((x,i)=>{if(x)map.set(String(x.id||("cloud-"+i)),x)});
+   local.forEach((x,i)=>{if(x){const id=String(x.id||("local-"+i));if(!map.has(id))map.set(id,x)}});
+   return Array.from(map.values());
+  };
+  const mergedQuestions=mergeById(cloudQuestions,questions);
+  const mergedLogs=mergeById(cloudLogs,logs);
+  questions=mergedQuestions;logs=mergedLogs;
+  persist();renderQuestions();renderStats();
+  status.textContent="読み込み完了：問題 "+qSnap.size+" 問・学習記録 "+lSnap.size+" 件をクラウドから確認。端末合計は問題 "+questions.length+" 問・学習記録 "+logs.length+" 件です。";
+  alert("読み込みが完了しました。\nクラウド：問題 "+qSnap.size+" 問・学習記録 "+lSnap.size+" 件\nこの端末：問題 "+questions.length+" 問・学習記録 "+logs.length+" 件");
+ }catch(error){
+  console.error("Firestore download failed:",error);
+  status.textContent="読み込みエラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
+  alert("クラウドの読み込みに失敗しました。端末内データは変更していません。");
+ }finally{button.disabled=false}
+}
+document.getElementById("firebaseDownloadBtn").addEventListener("click",downloadCloudDataToDevice);
+
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 renderHome();renderQuestions();renderStats();
 </script>
