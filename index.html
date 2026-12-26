@@ -217,7 +217,7 @@ document.getElementById("firebaseSignInBtn").addEventListener("click", async () 
   }
 });
 document.getElementById("firebaseSignOutBtn").addEventListener("click", async () => {
-  try { await firebaseAuth.signOut(); }
+  try { cloudSyncReady=false;cloudUnsubs.forEach(fn=>fn());cloudUnsubs=[];await firebaseAuth.signOut(); }
   catch(error) { document.getElementById("firebaseAuthStatus").textContent="ログアウトできません："+(error.message||error.code); }
 });
 firebaseAuth.onAuthStateChanged(user => {
@@ -232,6 +232,7 @@ firebaseAuth.onAuthStateChanged(user => {
     logout.classList.remove("hide");
     document.getElementById("firebaseBackupBtn").classList.remove("hide");
     document.getElementById("firebaseDownloadBtn").classList.remove("hide");
+    startRealtimeCloudSync(user);
   } else {
     status.textContent="未ログイン。ログインするとクラウド同期を利用できます。";
     email.textContent="";
@@ -246,7 +247,74 @@ firebaseAuth.onAuthStateChanged(user => {
 const KEY='jukenStudy.questions.v1', LOG='jukenStudy.logs.v1';
 let questions=load(KEY,[]), logs=load(LOG,[]), quizItems=[], quizIndex=0, quizCorrect=0;
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}}
-function persist(){localStorage.setItem(KEY,JSON.stringify(questions));localStorage.setItem(LOG,JSON.stringify(logs));renderHome();renderStats()}
+let cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null;
+function persist(){
+ localStorage.setItem(KEY,JSON.stringify(questions));localStorage.setItem(LOG,JSON.stringify(logs));renderHome();renderStats();
+ if(cloudSyncReady&&!cloudApplying)scheduleCloudPush();
+}
+function scheduleCloudPush(){
+ clearTimeout(cloudPushTimer);
+ cloudPushTimer=setTimeout(()=>pushLocalChangesToCloud().catch(err=>{
+  console.error("Auto sync upload failed:",err);
+  const el=document.getElementById("firebaseCloudStatus");
+  if(el)el.textContent="自動同期の保存エラー："+(err.message||err.code||"不明なエラー");
+ }),700);
+}
+async function pushLocalChangesToCloud(){
+ const user=firebaseAuth.currentUser;if(!user||!cloudSyncReady||cloudApplying)return;
+ const base=firestore.collection("users").doc(user.uid);
+ const all=[...questions.filter(x=>x&&x.id).map(x=>({col:"questions",item:x})),...logs.filter(x=>x).map((x,i)=>({col:"logs",item:{...x,id:String(x.id||("legacy-"+i))}}))];
+ for(let i=0;i<all.length;i+=400){
+  const batch=firestore.batch();
+  all.slice(i,i+400).forEach(({col,item})=>{
+   const ref=base.collection(col).doc(String(item.id));
+   batch.set(ref,{...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Date.now()},{merge:true});
+  });
+  await batch.commit();
+ }
+ const el=document.getElementById("firebaseCloudStatus");
+ if(el)el.textContent="自動同期中。問題 "+questions.length+" 問・学習記録 "+logs.length+" 件";
+}
+function startRealtimeCloudSync(user){
+ cloudUnsubs.forEach(fn=>fn());cloudUnsubs=[];cloudSyncReady=false;
+ const base=firestore.collection("users").doc(user.uid);
+ let firstQ=true,firstL=true;
+ const applySnapshot=(snap,col)=>{
+  if(cloudApplying)return;
+  cloudApplying=true;
+  try{
+   const local=col==="questions"?questions:logs;
+   const map=new Map(local.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
+   snap.docChanges().forEach(change=>{
+    const id=change.doc.id;
+    if(change.type==="removed")return;
+    const remote={...change.doc.data(),id};
+    const current=map.get(id);
+    if(!current||Number(remote._syncUpdatedAt||0)>=Number(current._syncUpdatedAt||0))map.set(id,remote);
+   });
+   const merged=Array.from(map.values());
+   if(col==="questions")questions=merged;else logs=merged;
+   localStorage.setItem(col==="questions"?KEY:LOG,JSON.stringify(merged));
+   if(col==="questions")renderQuestions();
+   renderHome();renderStats();
+  }finally{cloudApplying=false}
+  if(col==="questions"&&firstQ){firstQ=false}
+  if(col==="logs"&&firstL){firstL=false}
+  if(!firstQ&&!firstL){
+   cloudSyncReady=true;
+   const el=document.getElementById("firebaseCloudStatus");
+   if(el)el.textContent="自動同期中。問題 "+questions.length+" 問・学習記録 "+logs.length+" 件";
+   scheduleCloudPush();
+  }
+ };
+ cloudUnsubs.push(base.collection("questions").onSnapshot(s=>applySnapshot(s,"questions"),err=>showCloudSyncError(err)));
+ cloudUnsubs.push(base.collection("logs").onSnapshot(s=>applySnapshot(s,"logs"),err=>showCloudSyncError(err)));
+}
+function showCloudSyncError(err){
+ console.error("Firestore realtime sync error:",err);
+ const el=document.getElementById("firebaseCloudStatus");
+ if(el)el.textContent="自動同期エラー ["+(err.code||"unknown")+"]："+(err.message||"");
+}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function showTab(id){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='manage')renderQuestions();if(id==='stats')renderStats();if(id==='quiz')renderQuizSessionFilters(true);window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
