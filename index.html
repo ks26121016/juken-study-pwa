@@ -94,7 +94,7 @@
 <div class="section-title">はじめて使う方へ</div><div class="notice">「問題管理」から問題を追加できます。まずは数問登録して、問題演習を試してください。データはこの端末のブラウザ内に保存されます。</div>
 </section>
 <section id="quiz" class="panel">
-<div class="between"><div><h1 style="font-size:22px;margin:0">問題演習</h1><div class="muted" id="quizMeta">出題条件を選んでください。</div></div><button class="btn ghost" onclick="showTab('home')">終了</button></div>
+<div class="between"><div><h1 style="font-size:22px;margin:0">問題演習</h1><div class="muted" id="quizMeta">出題条件を選んでください。</div></div><button class="btn ghost" onclick="returnToQuizSetup()">戻る</button></div>
 <div id="quizSetup" class="card" style="margin-top:14px">
 <div class="field"><label>科目</label><select id="quizSubject"><option>すべて</option><option>理科</option><option>社会</option></select></div>
 <div class="field"><label>学年</label><select id="quizGrade" onchange="renderQuizSessionFilters(true)"><option value="all">すべての学年</option></select></div>
@@ -110,7 +110,7 @@
 <div id="choiceAnswerArea" class="hide"><div id="choiceOptions" class="field"></div><button class="btn" id="choiceSubmit" onclick="checkChoiceAnswer()" disabled>答え合わせ</button></div>
 <div id="feedbackPanel" class="hide"><div id="feedbackResult" style="font-size:22px;font-weight:800;margin-bottom:10px"></div><div class="answer" id="qAnswer"></div><div class="muted" id="qExplanation"></div><button class="btn" id="nextQuestionBtn" style="margin-top:16px" onclick="nextQuestion()">次の問題へ</button></div>
 </div>
-<div id="quizResult" class="card hide" style="margin-top:14px"><h2>演習終了</h2><div class="stat" id="resultScore">0 / 0</div><p id="resultText" class="muted"></p><button class="btn" onclick="startQuiz('すべて','review')">間違えた問題を復習</button> <button class="btn secondary" onclick="showTab('home')">ホームへ</button></div>
+<div id="quizResult" class="card hide" style="margin-top:14px"><h2>演習終了</h2><div class="stat" id="resultScore">0 / 0</div><p id="resultText" class="muted"></p><button class="btn" onclick="startQuiz('すべて','review')">間違えた問題を復習</button> <button class="btn secondary" onclick="returnToQuizSetup()">出題条件を再選択</button></div>
 </section>
 <section id="manage" class="panel">
 <div class="between"><div><h1 style="font-size:22px;margin:0">問題管理</h1><div class="muted">問題を追加・編集・削除できます。</div></div><button class="btn" onclick="newQuestion()">＋ 問題追加</button></div>
@@ -598,6 +598,13 @@ function renderQuizSessionFilters(reset=false){
  document.getElementById('quizSessionHint').textContent=sessions.length?'チェックした回を出題します。すべて選択中なら回による絞り込みはしません。':'この学年には回が登録されていません。';
 }
 function setQuizSessions(checked){document.querySelectorAll('.quiz-session-check').forEach(x=>x.checked=checked)}
+function returnToQuizSetup(){
+ document.getElementById('quizArea').classList.add('hide');
+ document.getElementById('quizResult').classList.add('hide');
+ document.getElementById('quizSetup').classList.remove('hide');
+ document.getElementById('quizMeta').textContent='出題条件を選んでください。';
+ window.scrollTo({top:0,behavior:'smooth'});
+}
 function startQuiz(subject,scope){showTab('quiz');document.getElementById('quizSetup').classList.remove('hide');document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizSubject').value=subject;document.getElementById('quizScope').value=scope;renderQuizSessionFilters(true)}
 function beginQuiz(){
  const s=document.getElementById('quizSubject').value,grade=document.getElementById('quizGrade').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;
