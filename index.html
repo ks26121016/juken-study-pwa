@@ -249,7 +249,7 @@ firebaseAuth.onAuthStateChanged(user => {
 const KEY='jukenStudy.questions.v1', LOG='jukenStudy.logs.v1';
 let questions=load(KEY,[]), logs=load(LOG,[]), quizItems=[], quizIndex=0, quizCorrect=0;
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}}
-let cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null;
+let cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null,cloudDownloadInProgress=false;
 function persist(){
  localStorage.setItem(KEY,JSON.stringify(questions));localStorage.setItem(LOG,JSON.stringify(logs));renderHome();renderStats();
  if(cloudSyncReady&&!cloudApplying)scheduleCloudPush();
@@ -284,6 +284,7 @@ function startRealtimeCloudSync(user){
  const base=firestore.collection("users").doc(user.uid);
  let firstQ=false,firstL=false;
  const applySnapshot=(snap,col)=>{
+  if(cloudDownloadInProgress)return;
   try{
    cloudApplying=true;
    const local=col==="questions"?questions:logs;
@@ -537,30 +538,43 @@ async function downloadCloudDataToDevice(){
  const status=document.getElementById("firebaseCloudStatus");
  const button=document.getElementById("firebaseDownloadBtn");
  if(!user){alert("先にGoogleログインしてください。");return}
- if(!confirm("クラウドの問題・学習記録をこの端末に読み込みます。\n\n端末にしかないデータは残し、同じIDのデータはクラウド側の内容を優先します。端末内のデータを削除することはありません。\n\n続けますか？"))return;
- button.disabled=true;status.textContent="クラウドのデータを読み込んでいます…";
+ if(!confirm("クラウドの問題・学習記録をサーバーから最新状態で読み込みます。端末にしかないデータは残し、同じIDはクラウド側を優先します。端末内のデータは削除しません。続けますか？"))return;
+ button.disabled=true;
+ cloudDownloadInProgress=true;
+ status.textContent="クラウドの最新データをサーバーから取得しています…";
  try{
   const base=firestore.collection("users").doc(user.uid);
-  const [qSnap,lSnap]=await Promise.all([base.collection("questions").get(),base.collection("logs").get()]);
-  const cloudQuestions=qSnap.docs.map(d=>({...d.data(),id:d.data().id||d.id}));
-  const cloudLogs=lSnap.docs.map(d=>({...d.data(),id:d.data().id||d.id}));
+  const [qSnap,lSnap]=await Promise.all([
+   base.collection("questions").get({source:"server"}),
+   base.collection("logs").get({source:"server"})
+  ]);
+  const cloudQuestions=qSnap.docs.map(d=>({...d.data(),id:d.id}));
+  const cloudLogs=lSnap.docs.map(d=>({...d.data(),id:d.id}));
   const mergeById=(cloud,local)=>{
    const map=new Map();
-   cloud.forEach((x,i)=>{if(x)map.set(String(x.id||("cloud-"+i)),x)});
-   local.forEach((x,i)=>{if(x){const id=String(x.id||("local-"+i));if(!map.has(id))map.set(id,x)}});
+   cloud.forEach(x=>{if(x&&x.id)map.set(String(x.id),x)});
+   local.forEach(x=>{if(x&&x.id&&!map.has(String(x.id)))map.set(String(x.id),x)});
    return Array.from(map.values());
   };
-  const mergedQuestions=mergeById(cloudQuestions,questions);
-  const mergedLogs=mergeById(cloudLogs,logs);
-  questions=mergedQuestions;logs=mergedLogs;
-  persist();renderQuestions();renderStats();
-  status.textContent="読み込み完了：問題 "+qSnap.size+" 問・学習記録 "+lSnap.size+" 件をクラウドから確認。端末合計は問題 "+questions.length+" 問・学習記録 "+logs.length+" 件です。";
-  alert("読み込みが完了しました。\nクラウド：問題 "+qSnap.size+" 問・学習記録 "+lSnap.size+" 件\nこの端末：問題 "+questions.length+" 問・学習記録 "+logs.length+" 件");
+  cloudApplying=true;
+  questions=mergeById(cloudQuestions,questions);
+  logs=mergeById(cloudLogs,logs);
+  localStorage.setItem(KEY,JSON.stringify(questions));
+  localStorage.setItem(LOG,JSON.stringify(logs));
+  renderQuestions();renderHome();renderStats();
+  cloudApplying=false;
+  status.textContent="サーバーから読み込み完了：クラウド "+qSnap.size+" 問／端末合計 "+questions.length+" 問。";
+  alert("クラウドから最新データを読み込みました。\n\nクラウド：問題 "+qSnap.size+" 問・学習記録 "+lSnap.size+" 件\nこの端末：問題 "+questions.length+" 問・学習記録 "+logs.length+" 件");
  }catch(error){
-  console.error("Firestore download failed:",error);
+  cloudApplying=false;
+  console.error("Firestore server download failed:",error);
   status.textContent="読み込みエラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
   alert("クラウドの読み込みに失敗しました。端末内データは変更していません。");
- }finally{button.disabled=false}
+ }finally{
+  cloudDownloadInProgress=false;
+  button.disabled=false;
+  startRealtimeCloudSync(user);
+ }
 }
 document.getElementById("firebaseDownloadBtn").addEventListener("click",downloadCloudDataToDevice);
 
