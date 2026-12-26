@@ -566,8 +566,8 @@ function normCsv(v){return String(v||'').trim().toLowerCase()}
 
 
 async function uploadLocalDataToFirestore(){
- const status=document.getElementById("firebaseCloudStatus");
- if(status)status.textContent="停止中：全件一括保存は過剰アクセス防止のため無効です。";
+ const pauseStatus=document.getElementById("firebaseCloudStatus");
+ if(pauseStatus)pauseStatus.textContent="停止中：全件一括保存は過剰アクセス防止のため無効です。";
  return;
  const user=firebaseAuth.currentUser;
  const status=document.getElementById("firebaseCloudStatus");
@@ -608,8 +608,8 @@ async function uploadLocalDataToFirestore(){
 document.getElementById("firebaseBackupBtn").addEventListener("click",uploadLocalDataToFirestore);
 
 async function downloadCloudDataToDevice(){
- const status=document.getElementById("firebaseCloudStatus");
- if(status)status.textContent="停止中：全件ダウンロードは過剰アクセス防止のため無効です。";
+ const pauseStatus=document.getElementById("firebaseCloudStatus");
+ if(pauseStatus)pauseStatus.textContent="停止中：全件ダウンロードは過剰アクセス防止のため無効です。";
  return;
  const user=firebaseAuth.currentUser;
  const status=document.getElementById("firebaseCloudStatus");
@@ -656,8 +656,8 @@ async function downloadCloudDataToDevice(){
 document.getElementById("firebaseDownloadBtn").addEventListener("click",downloadCloudDataToDevice);
 
 async function checkCloudRecordCounts(){
- const status=document.getElementById("firebaseCloudStatus");
- if(status)status.textContent="停止中：Firestore利用枠の回復と差分同期の検証が終わるまで確認通信を停止しています。";
+ const pauseStatus=document.getElementById("firebaseCloudStatus");
+ if(pauseStatus)pauseStatus.textContent="停止中：Firestore利用枠の回復と差分同期の検証が終わるまで確認通信を停止しています。";
  return;
  const button=document.getElementById("firebaseCheckCloudBtn");
  const diagnostic=document.getElementById("firebaseDiagnosticStatus");
