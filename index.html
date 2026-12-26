@@ -376,7 +376,7 @@ function startRealtimeCloudSync(user){
  });
 }
 
-const DELTA_QUESTION_SYNC_ENABLED=false;
+const DELTA_QUESTION_SYNC_ENABLED=true;
 async function sendQueuedQuestionUpserts(){
  const status=document.getElementById("firebaseCloudStatus");
  if(!DELTA_QUESTION_SYNC_ENABLED){
@@ -417,6 +417,17 @@ async function sendQueuedQuestionUpserts(){
  }
 }
 document.getElementById("firebaseDeltaSyncBtn").addEventListener("click",sendQueuedQuestionUpserts);
+function refreshDeltaSyncButton(){
+ const button=document.getElementById("firebaseDeltaSyncBtn");
+ if(!button)return;
+ const queue=loadSyncQueue();
+ const safe=queue.questions.deleted.length===0&&queue.logs.upsert.length===0&&queue.logs.deleted.length===0&&queue.questions.upsert.length===3;
+ button.disabled=!DELTA_QUESTION_SYNC_ENABLED||!firebaseAuth.currentUser||!safe;
+ button.textContent=safe?"未同期の問題3問を送信":"差分同期の対象を確認中";
+ button.title=button.disabled?"問題3問の追加以外に未同期変更がないことが必要です":"問題3問だけをクラウドに追加します";
+}
+refreshDeltaSyncButton();
+
 
 function showCloudSyncError(err){
  console.error("Firestore realtime sync error:",err);
