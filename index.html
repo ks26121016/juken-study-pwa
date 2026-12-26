@@ -680,6 +680,21 @@ async function checkCloudRecordCounts(){
    base.collection("logs").get({source:"server"})
   ]);
   const qSnap=results[0],lSnap=results[1];
+  let writeProbeResult="未実施";
+  const probeRef=base.collection("_diagnostics").doc("write-probe-"+Date.now());
+  let probeTimer;
+  try{
+   await Promise.race([
+    probeRef.set({testedAt:Date.now(),purpose:"temporary-write-permission-check"}),
+    new Promise((_,reject)=>{probeTimer=setTimeout(()=>reject(Object.assign(new Error("テスト書き込みが15秒以内に完了しません"),{code:"write-probe-timeout"})),15000)})
+   ]);
+   clearTimeout(probeTimer);
+   writeProbeResult="成功（テスト文書を作成）";
+   try{await probeRef.delete();writeProbeResult+="・削除済み"}catch(cleanupError){writeProbeResult+="・テスト文書の削除失敗："+(cleanupError.code||cleanupError.message||cleanupError)}
+  }catch(writeError){
+   clearTimeout(probeTimer);
+   writeProbeResult="失敗 ["+(writeError.code||"unknown")+"] "+(writeError.message||writeError);
+  }
   diagnostic.style.borderColor="#16803c";
   diagnostic.style.background="#effaf2";
   diagnostic.style.color="#14532d";
@@ -696,7 +711,7 @@ async function checkCloudRecordCounts(){
    const json=JSON.stringify(q);
    return "ID："+q.id+"\\n科目："+(q.subject||"")+"／単元："+(q.unit||"")+"\\n問題："+String(q.question||"").slice(0,180)+"\\n正解："+String(q.answer||"").slice(0,100)+"\\nデータ文字数："+json.length+"\\nフィールド："+Object.keys(q).join(", ");
   }).join("\\n---\\n");
-  diagnostic.textContent="【件数確認成功】\\nFirebase："+firebaseConfig.projectId+"\\nUID（全体）："+user.uid+"\\n参照先：users/"+user.uid+"/questions・logs\\n取得元：Firestoreサーバー\\nクラウドの問題："+qSnap.size+" 問\\nクラウドの学習記録："+lSnap.size+" 件\\nこの端末の問題："+questions.length+" 問\\n送信対象（IDあり）："+ids.length+" 問\\nIDなし："+missingId+" 問\\nID重複："+duplicateId+" 問\\n【端末にありクラウドにないID】\\n"+(missingCloudIds.length?missingCloudIds.join("\\\\n"):"なし")+"\\n【クラウドにあり端末にないID】\\n"+(cloudOnlyIds.length?cloudOnlyIds.join("\\\\n"):"なし")+"\\n【端末側の差分問題（最大10件）】\\n"+(pendingDetails||"なし");
+  diagnostic.textContent="【件数確認成功】\\nFirebase："+firebaseConfig.projectId+"\\nUID（全体）："+user.uid+"\\n参照先：users/"+user.uid+"/questions・logs\\n取得元：Firestoreサーバー\\nクラウドの問題："+qSnap.size+" 問\\nクラウドの学習記録："+lSnap.size+" 件\\nこの端末の問題："+questions.length+" 問\\n送信対象（IDあり）："+ids.length+" 問\\nIDなし："+missingId+" 問\\nID重複："+duplicateId+" 問\\n【端末にありクラウドにないID】\\n"+(missingCloudIds.length?missingCloudIds.join("\\\\n"):"なし")+"\\n【クラウドにあり端末にないID】\\n"+(cloudOnlyIds.length?cloudOnlyIds.join("\\\\n"):"なし")+"\\n【Firestore書き込みテスト】\\n"+writeProbeResult+"\\n【端末側の差分問題（最大10件）】\\n"+(pendingDetails||"なし");
   status.textContent="件数確認が完了しました。";
  }catch(error){
   console.error("Cloud count check failed:",error);
