@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#173b67">
+<meta name="description" content="中学受験の理科・社会を、登録・出題・復習できる学習アプリ">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>理社スタディ</title>
+<style>
+:root{--navy:#173b67;--blue:#2768a8;--bg:#f3f6fa;--card:#fff;--ink:#1e2937;--muted:#657487;--line:#e2e8f0;--green:#16845b;--red:#c44747;--amber:#a56a10}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;line-height:1.55}button,input,select,textarea{font:inherit}button{cursor:pointer}.app{max-width:920px;margin:auto;min-height:100vh;padding-bottom:36px}.top{background:var(--navy);color:#fff;padding:18px 20px 20px}.top-inner{max-width:880px;margin:auto}.brand{font-size:21px;font-weight:800;letter-spacing:.02em}.sub{font-size:12px;opacity:.8}.tabs{display:flex;gap:8px;overflow:auto;padding:12px 16px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:3}.tab{border:0;background:#edf2f7;color:#40546b;padding:9px 15px;border-radius:999px;white-space:nowrap;font-weight:650}.tab.active{background:var(--navy);color:white}.main{padding:18px 16px;max-width:880px;margin:auto}.panel{display:none}.panel.active{display:block}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 2px 8px #18365708}.stat{font-size:27px;font-weight:800;color:var(--navy)}.muted{color:var(--muted);font-size:13px}.section-title{font-size:18px;font-weight:800;margin:22px 0 10px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{display:flex;justify-content:space-between;align-items:center;gap:10px}.btn{border:0;border-radius:11px;background:var(--blue);color:#fff;padding:11px 16px;font-weight:700}.btn.secondary{background:#eaf0f6;color:#24415f}.btn.ghost{background:transparent;color:var(--blue);border:1px solid #b9cde0}.btn.danger{background:#fff0f0;color:var(--red)}.btn:disabled{opacity:.45;cursor:not-allowed}.field{display:flex;flex-direction:column;gap:5px;margin:10px 0}.field label{font-size:13px;font-weight:700;color:#40546b}.field input,.field select,.field textarea{width:100%;border:1px solid #ccd6e1;border-radius:10px;padding:11px;background:white;color:var(--ink)}textarea{min-height:86px;resize:vertical}.question{font-size:22px;font-weight:750;line-height:1.65;margin:16px 0}.answer{padding:15px;border-radius:12px;background:#f1f5f9;margin:14px 0;white-space:pre-wrap}.pill{font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;background:#eaf1f8;color:#315879}.pill.science{background:#e6f5ef;color:#14734f}.pill.social{background:#fff2df;color:#98600c}.progress{height:8px;background:#e7edf3;border-radius:99px;overflow:hidden}.progress>span{display:block;height:100%;background:#2b9a70}.list-item{padding:12px 0;border-bottom:1px solid var(--line)}.small{font-size:12px}.empty{text-align:center;padding:28px 12px;color:var(--muted)}.notice{background:#fff8e8;border:1px solid #f0dfb8;padding:12px;border-radius:12px;color:#76551b;font-size:13px}.success{color:var(--green);font-weight:700}.error{color:var(--red);font-weight:700}.hide{display:none!important}
+@media(min-width:650px){.main{padding:24px}.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}.question{font-size:25px}}
+@media(max-width:430px){.grid{gap:8px}.card{padding:13px}.stat{font-size:23px}.question{font-size:20px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top"><div class="top-inner"><div class="brand">📚 理社スタディ</div><div class="sub">中学受験の知識を、登録して・解いて・定着させる</div></div></header>
+<nav class="tabs" aria-label="メインメニュー">
+<button class="tab active" data-tab="home">ホーム</button><button class="tab" data-tab="quiz">問題演習</button><button class="tab" data-tab="manage">問題管理</button><button class="tab" data-tab="stats">学習記録</button>
+</nav>
+<main class="main">
+<section id="home" class="panel active">
+<div class="between"><div><h1 style="font-size:22px;margin:0">今日の学習</h1><div class="muted">まずは問題を登録して演習を始めましょう。</div></div><span class="pill">MVP 0.1</span></div>
+<div class="grid four" style="margin-top:16px">
+<div class="card"><div class="muted">登録問題</div><div class="stat" id="statTotal">0</div><div class="muted">問</div></div>
+<div class="card"><div class="muted">理科</div><div class="stat" id="statScience">0</div><div class="muted">問</div></div>
+<div class="card"><div class="muted">社会</div><div class="stat" id="statSocial">0</div><div class="muted">問</div></div>
+<div class="card"><div class="muted">復習待ち</div><div class="stat" id="statReview">0</div><div class="muted">問</div></div>
+</div>
+<div class="section-title">すぐに学習する</div>
+<div class="grid"><div class="card"><div class="pill science">理科</div><h3>理科の確認テスト</h3><p class="muted">登録済みの理科からランダムに出題します。</p><button class="btn" onclick="startQuiz('理科','all')">理科を解く</button></div><div class="card"><div class="pill social">社会</div><h3>社会の確認テスト</h3><p class="muted">登録済みの社会からランダムに出題します。</p><button class="btn" onclick="startQuiz('社会','all')">社会を解く</button></div></div>
+<div class="section-title">復習</div><div class="card between"><div><strong>間違えた問題を解き直す</strong><div class="muted">一度間違えた問題だけを出題します。</div></div><button class="btn secondary" onclick="startQuiz('すべて','review')">復習する</button></div>
+<div class="section-title">はじめて使う方へ</div><div class="notice">「問題管理」から問題を追加できます。まずは数問登録して、問題演習を試してください。データはこの端末のブラウザ内に保存されます。</div>
+</section>
+<section id="quiz" class="panel">
+<div class="between"><div><h1 style="font-size:22px;margin:0">問題演習</h1><div class="muted" id="quizMeta">出題条件を選んでください。</div></div><button class="btn ghost" onclick="showTab('home')">終了</button></div>
+<div id="quizSetup" class="card" style="margin-top:14px">
+<div class="field"><label>科目</label><select id="quizSubject"><option>すべて</option><option>理科</option><option>社会</option></select></div>
+<div class="field"><label>出題範囲</label><select id="quizScope"><option value="all">すべての問題</option><option value="review">復習待ちのみ</option></select></div>
+<div class="field"><label>出題数</label><select id="quizCount"><option value="5">5問</option><option value="10" selected>10問</option><option value="20">20問</option><option value="all">全問</option></select></div>
+<button class="btn" onclick="beginQuiz()">出題を開始</button>
+</div>
+<div id="quizArea" class="card hide" style="margin-top:14px">
+<div class="between"><span id="qCounter" class="pill">1 / 5</span><span id="qCategory" class="muted"></span></div><div class="progress" style="margin-top:12px"><span id="qProgress" style="width:0%"></span></div>
+<div class="question" id="qText"></div>
+<button class="btn secondary" id="revealBtn" onclick="revealAnswer()">答えを見る</button>
+<div id="answerArea" class="hide"><div class="answer" id="qAnswer"></div><div class="muted" id="qExplanation"></div><div class="row" style="margin-top:16px"><button class="btn" onclick="markAnswer(true)">正解</button><button class="btn danger" onclick="markAnswer(false)">間違えた</button></div></div>
+</div>
+<div id="quizResult" class="card hide" style="margin-top:14px"><h2>演習終了</h2><div class="stat" id="resultScore">0 / 0</div><p id="resultText" class="muted"></p><button class="btn" onclick="startQuiz('すべて','review')">間違えた問題を復習</button> <button class="btn secondary" onclick="showTab('home')">ホームへ</button></div>
+</section>
+<section id="manage" class="panel">
+<div class="between"><div><h1 style="font-size:22px;margin:0">問題管理</h1><div class="muted">問題を追加・編集・削除できます。</div></div><button class="btn" onclick="newQuestion()">＋ 問題追加</button></div>
+<div id="editor" class="card hide" style="margin-top:14px">
+<h3 id="editorTitle" style="margin-top:0">問題を追加</h3>
+<input type="hidden" id="editId">
+<div class="grid"><div class="field"><label>科目</label><select id="fSubject"><option>理科</option><option>社会</option></select></div><div class="field"><label>学年・回・単元</label><input id="fUnit" placeholder="例：小4・第17回・水溶液"></div></div>
+<div class="field"><label>問題</label><textarea id="fQuestion" placeholder="例：水に溶けたとき、電流を通す物質を何という？"></textarea></div>
+<div class="field"><label>答え</label><textarea id="fAnswer" placeholder="例：電解質"></textarea></div>
+<div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
+<div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
+</div>
+<div class="row" style="margin:14px 0"><input id="searchQuestions" placeholder="問題・単元を検索" oninput="renderQuestions()" style="flex:1;min-width:150px;padding:10px;border:1px solid #ccd6e1;border-radius:10px"><select id="filterSubject" onchange="renderQuestions()" style="padding:10px;border:1px solid #ccd6e1;border-radius:10px"><option value="すべて">全科目</option><option>理科</option><option>社会</option></select></div>
+<div id="questionList" class="card"><div class="empty">まだ問題がありません。</div></div>
+<div class="section-title">問題データの入出力</div><div class="card"><p class="muted">バックアップや別端末への移行に使えます。JSON形式で問題と学習記録を保存します。</p><div class="row"><button class="btn secondary" onclick="exportData()">データを書き出す</button><label class="btn ghost" for="importFile">データを読み込む</label><input id="importFile" type="file" accept="application/json" class="hide" onchange="importData(event)"></div><div class="muted small" style="margin-top:10px">※読み込みは現在のデータに追加します。</div></div>
+</section>
+<section id="stats" class="panel">
+<h1 style="font-size:22px;margin:0">学習記録</h1><div class="muted">これまでの演習結果です。</div>
+<div class="grid" style="margin-top:14px"><div class="card"><div class="muted">解答数</div><div class="stat" id="attempts">0</div></div><div class="card"><div class="muted">正答率</div><div class="stat" id="accuracy">—</div></div></div>
+<div class="section-title">科目別の状況</div><div class="card" id="subjectStats"></div>
+<div class="section-title">最近の学習</div><div class="card" id="recentStats"><div class="empty">まだ学習記録がありません。</div></div>
+</section>
+</main></div>
+<script>
+const KEY='jukenStudy.questions.v1', LOG='jukenStudy.logs.v1';
+let questions=load(KEY,[]), logs=load(LOG,[]), quizItems=[], quizIndex=0, quizCorrect=0;
+function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}}
+function persist(){localStorage.setItem(KEY,JSON.stringify(questions));localStorage.setItem(LOG,JSON.stringify(logs));renderHome();renderStats()}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function showTab(id){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='manage')renderQuestions();if(id==='stats')renderStats();window.scrollTo({top:0,behavior:'smooth'})}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+function renderHome(){document.getElementById('statTotal').textContent=questions.length;document.getElementById('statScience').textContent=questions.filter(q=>q.subject==='理科').length;document.getElementById('statSocial').textContent=questions.filter(q=>q.subject==='社会').length;document.getElementById('statReview').textContent=questions.filter(q=>q.wrong>0).length}
+function newQuestion(){document.getElementById('editor').classList.remove('hide');document.getElementById('editorTitle').textContent='問題を追加';['editId','fUnit','fQuestion','fAnswer','fExplanation'].forEach(id=>document.getElementById(id).value='');document.getElementById('fSubject').value='理科';document.getElementById('editor').scrollIntoView({behavior:'smooth'})}
+function closeEditor(){document.getElementById('editor').classList.add('hide')}
+function saveQuestion(){let id=document.getElementById('editId').value;let q={id:id||uid(),subject:document.getElementById('fSubject').value,unit:document.getElementById('fUnit').value.trim(),question:document.getElementById('fQuestion').value.trim(),answer:document.getElementById('fAnswer').value.trim(),explanation:document.getElementById('fExplanation').value.trim(),wrong:0,attempts:0,correct:0};if(!q.question||!q.answer){alert('問題と答えを入力してください。');return}if(id){let old=questions.find(x=>x.id===id);q.wrong=old.wrong;q.attempts=old.attempts;q.correct=old.correct;questions=questions.map(x=>x.id===id?q:x)}else questions.unshift(q);persist();closeEditor();renderQuestions()}
+function editQuestion(id){let q=questions.find(x=>x.id===id);if(!q)return;document.getElementById('editor').classList.remove('hide');document.getElementById('editorTitle').textContent='問題を編集';document.getElementById('editId').value=q.id;document.getElementById('fSubject').value=q.subject;document.getElementById('fUnit').value=q.unit;document.getElementById('fQuestion').value=q.question;document.getElementById('fAnswer').value=q.answer;document.getElementById('fExplanation').value=q.explanation;document.getElementById('editor').scrollIntoView({behavior:'smooth'})}
+function deleteQuestion(id){if(confirm('この問題を削除しますか？')){questions=questions.filter(q=>q.id!==id);persist();renderQuestions()}}
+function renderQuestions(){let s=document.getElementById('searchQuestions').value.toLowerCase(),f=document.getElementById('filterSubject').value;let arr=questions.filter(q=>(f==='すべて'||q.subject===f)&&(`${q.question} ${q.unit} ${q.answer}`).toLowerCase().includes(s));let el=document.getElementById('questionList');if(!arr.length){el.innerHTML='<div class="empty">該当する問題がありません。</div>';return}el.innerHTML=arr.map(q=>`<div class="list-item"><div class="between"><div class="row"><span class="pill ${q.subject==='理科'?'science':'social'}">${esc(q.subject)}</span><span class="muted small">${esc(q.unit||'単元未設定')}</span></div><div class="row"><button class="btn ghost small" onclick="editQuestion('${q.id}')">編集</button><button class="btn danger small" onclick="deleteQuestion('${q.id}')">削除</button></div></div><div style="font-weight:700;margin:8px 0">${esc(q.question)}</div><div class="muted small">正解 ${q.correct} / 解答 ${q.attempts} ・復習 ${q.wrong}回</div></div>`).join('')}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function startQuiz(subject,scope){showTab('quiz');document.getElementById('quizSetup').classList.remove('hide');document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizSubject').value=subject;document.getElementById('quizScope').value=scope}
+function beginQuiz(){let s=document.getElementById('quizSubject').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;let pool=questions.filter(q=>(s==='すべて'||q.subject===s)&&(scope==='all'||q.wrong>0));if(!pool.length){alert('対象の問題がありません。先に問題を登録してください。');return}pool=pool.sort(()=>Math.random()-.5);quizItems=count==='all'?pool:pool.slice(0,Number(count));quizIndex=0;quizCorrect=0;document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showQuestion()}
+function showQuestion(){let q=quizItems[quizIndex];document.getElementById('qCounter').textContent=`${quizIndex+1} / ${quizItems.length}`;document.getElementById('qCategory').textContent=`${q.subject} ・ ${q.unit||'単元未設定'}`;document.getElementById('qProgress').style.width=`${quizIndex/quizItems.length*100}%`;document.getElementById('qText').textContent=q.question;document.getElementById('qAnswer').textContent=q.answer;document.getElementById('qExplanation').textContent=q.explanation?'解説：'+q.explanation:'';document.getElementById('revealBtn').classList.remove('hide');document.getElementById('answerArea').classList.add('hide')}
+function revealAnswer(){document.getElementById('revealBtn').classList.add('hide');document.getElementById('answerArea').classList.remove('hide')}
+function markAnswer(correct){let q=questions.find(x=>x.id===quizItems[quizIndex].id);if(q){q.attempts=(q.attempts||0)+1;if(correct){q.correct=(q.correct||0)+1;q.wrong=Math.max(0,(q.wrong||0)-1);quizCorrect++}else q.wrong=(q.wrong||0)+1;logs.unshift({id:uid(),questionId:q.id,subject:q.subject,correct,date:new Date().toISOString()});logs=logs.slice(0,500)}quizIndex++;persist();if(quizIndex<quizItems.length)showQuestion();else showResult()}
+function showResult(){document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.remove('hide');document.getElementById('resultScore').textContent=`${quizCorrect} / ${quizItems.length}`;document.getElementById('resultText').textContent=`正答率 ${Math.round(quizCorrect/quizItems.length*100)}%。間違えた問題は復習メニューから解き直せます。`}
+function renderStats(){let total=logs.length,correct=logs.filter(x=>x.correct).length;document.getElementById('attempts').textContent=total;document.getElementById('accuracy').textContent=total?Math.round(correct/total*100)+'%':'—';let by=['理科','社会'].map(s=>{let a=logs.filter(x=>x.subject===s),c=a.filter(x=>x.correct).length;return `<div class="list-item"><div class="between"><strong>${s}</strong><strong>${a.length?Math.round(c/a.length*100)+'%':'—'}</strong></div><div class="progress"><span style="width:${a.length?c/a.length*100:0}%"></span></div><div class="muted small">${a.length}回解答・${c}問正解</div></div>`}).join('');document.getElementById('subjectStats').innerHTML=by;let recent=logs.slice(0,10);document.getElementById('recentStats').innerHTML=recent.length?recent.map(x=>`<div class="list-item between"><span>${esc(x.subject)}：${esc((questions.find(q=>q.id===x.questionId)||{}).question||'削除済みの問題')}</span><span class="${x.correct?'success':'error'}">${x.correct?'正解':'不正解'}</span></div>`).join(''):'<div class="empty">まだ学習記録がありません。</div>'}
+function exportData(){let blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),questions,logs},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='risha-study-backup.json';a.click();URL.revokeObjectURL(a.href)}
+function importData(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!Array.isArray(d.questions))throw Error();let ids=new Set(questions.map(q=>q.id));let added=d.questions.filter(q=>q.question&&q.answer&&!ids.has(q.id)).map(q=>({...q,id:q.id||uid()}));questions=[...added,...questions];if(Array.isArray(d.logs))logs=[...d.logs,...logs].slice(0,500);persist();renderQuestions();alert(`${added.length}問を追加しました。`)}catch{alert('ファイル形式を確認してください。')}e.target.value=''};r.readAsText(file)}
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+renderHome();renderQuestions();renderStats();
+</script>
+</body></html>
