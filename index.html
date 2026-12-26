@@ -713,9 +713,27 @@ async function checkCloudRecordCounts(){
   const pendingQuestions=questions.filter(q=>q&&q.id&&(!remoteById.has(String(q.id))||!cloudSame(q,remoteById.get(String(q.id)))));
   const pendingDetails=pendingQuestions.slice(0,10).map(q=>{
    const json=JSON.stringify(q);
-   return "ID："+q.id+"\n科目："+(q.subject||"")+"／単元："+(q.unit||"")+"\n問題："+String(q.question||"").slice(0,180)+"\n正解："+String(q.answer||"").slice(0,100)+"\nデータ文字数："+json.length+"\nフィールド："+Object.keys(q).join(", ");
-  }).join("\n---\n");
-  diagnostic.textContent="【件数確認成功】\nFirebase："+firebaseConfig.projectId+"\nUID（全体）："+user.uid+"\n参照先：users/"+user.uid+"/questions・logs\n取得元：Firestoreサーバー\nクラウドの問題："+qSnap.size+" 問\nクラウドの学習記録："+lSnap.size+" 件\nこの端末の問題："+questions.length+" 問\n送信対象（IDあり）："+ids.length+" 問\nIDなし："+missingId+" 問\nID重複："+duplicateId+" 問\n【端末にありクラウドにないID】\n"+(missingCloudIds.length?missingCloudIds.join("\\\n"):"なし")+"\n【クラウドにあり端末にないID】\n"+(cloudOnlyIds.length?cloudOnlyIds.join("\\\n"):"なし")+"\n【Firestore書き込みテスト】\n"+writeProbeResult+"\n【端末側の差分問題（最大10件）】\n"+(pendingDetails||"なし");
+   return ["ID："+q.id,"科目："+(q.subject||"")+"／単元："+(q.unit||""),"問題："+String(q.question||"").slice(0,180),"正解："+String(q.answer||"").slice(0,100),"データ文字数："+json.length,"フィールド："+Object.keys(q).join(", ")].join("\n");
+  }).join("\n────────\n");
+  diagnostic.textContent=[
+   "【同期診断】",
+   "クラウド："+qSnap.size+"問 ／ この端末："+questions.length+"問",
+   "学習記録："+lSnap.size+"件",
+   "",
+   "【書き込みテスト】",
+   writeProbeResult,
+   "",
+   "【クラウド未登録の問題】 "+missingCloudIds.length+"問",
+   missingCloudIds.length?missingCloudIds.join("、"):"なし",
+   "",
+   "【端末側の差分詳細】",
+   pendingDetails||"なし",
+   "",
+   "【接続情報】",
+   "Firebase："+firebaseConfig.projectId,
+   "UID末尾："+user.uid.slice(-8),
+   "IDなし："+missingId+" ／ 重複："+duplicateId
+  ].join("\n");
   status.textContent="件数確認が完了しました。";
  }catch(error){
   console.error("Cloud count check failed:",error);
