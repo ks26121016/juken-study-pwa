@@ -48,7 +48,8 @@
 <div id="quizArea" class="card hide" style="margin-top:14px">
 <div class="between"><span id="qCounter" class="pill">1 / 5</span><span id="qCategory" class="muted"></span></div><div class="progress" style="margin-top:12px"><span id="qProgress" style="width:0%"></span></div>
 <div class="question" id="qText"></div>
-<button class="btn secondary" id="revealBtn" onclick="revealAnswer()">答えを見る</button>
+<div id="wordAnswerArea" class="hide"><div class="field"><label>答えを入力</label><input id="wordResponse" type="text" placeholder="答えを入力して判定"></div><button class="btn" onclick="checkWordAnswer()">答え合わせ</button></div>
+<div id="choiceAnswerArea" class="hide"><div id="choiceOptions" class="field"></div><button class="btn" id="choiceSubmit" onclick="checkChoiceAnswer()" disabled>答え合わせ</button></div>
 <div id="answerArea" class="hide"><div class="answer" id="qAnswer"></div><div class="muted" id="qExplanation"></div><div class="row" style="margin-top:16px"><button class="btn" onclick="markAnswer(true)">正解</button><button class="btn danger" onclick="markAnswer(false)">間違えた</button></div></div>
 </div>
 <div id="quizResult" class="card hide" style="margin-top:14px"><h2>演習終了</h2><div class="stat" id="resultScore">0 / 0</div><p id="resultText" class="muted"></p><button class="btn" onclick="startQuiz('すべて','review')">間違えた問題を復習</button> <button class="btn secondary" onclick="showTab('home')">ホームへ</button></div>
@@ -59,8 +60,10 @@
 <h3 id="editorTitle" style="margin-top:0">問題を追加</h3>
 <input type="hidden" id="editId">
 <div class="grid"><div class="field"><label>科目</label><select id="fSubject"><option>理科</option><option>社会</option></select></div><div class="field"><label>学年・回・単元</label><input id="fUnit" placeholder="例：小4・第17回・水溶液"></div></div>
+<div class="field"><label>回答形式</label><select id="fQuestionType" onchange="toggleOptionsField()"><option value="word">単語・記述で回答</option><option value="choice">選択肢から回答</option></select></div>
 <div class="field"><label>問題</label><textarea id="fQuestion" placeholder="例：水に溶けたとき、電流を通す物質を何という？"></textarea></div>
-<div class="field"><label>答え</label><textarea id="fAnswer" placeholder="例：電解質"></textarea></div>
+<div class="field"><label>選択肢（選択問題の場合・1行に1つ）</label><textarea id="fOptions" placeholder="選択肢を1行に1つずつ入力"></textarea></div>
+<div class="field"><label>正解</label><textarea id="fAnswer" placeholder="例：電解質"></textarea></div>
 <div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
 <div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
 </div>
@@ -76,13 +79,13 @@
 </div>
 <div style="border-top:1px solid var(--line);padding-top:12px">
 <strong>CSV一括登録</strong>
-<p class="muted small">6列のテンプレートをダウンロードし、Googleスプレッドシートで問題を入力してCSV形式で保存してください。</p>
+<p class="muted small">8列のテンプレートをダウンロードし、Googleスプレッドシートで問題を入力してCSV形式で保存してください。</p>
 <div class="row">
 <button class="btn secondary" onclick="downloadCsvTemplate()">CSVテンプレート</button>
 <label class="btn" for="csvFile">CSVから問題を登録</label>
 <input id="csvFile" type="file" accept=".csv,text/csv" class="hide" onchange="importCsv(event)">
 </div>
-<div id="csvStatus" class="muted small" role="status" aria-live="polite" style="margin-top:10px">CSVの列：grade, subject, session, question, answer, explanation</div>
+<div id="csvStatus" class="muted small" role="status" aria-live="polite" style="margin-top:10px">CSVの列：grade, subject, session, question_type, question, options, answer, explanation</div>
 </div>
 <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:14px">
 <strong>スプレッドシートから直接貼り付け</strong>
@@ -111,10 +114,10 @@ function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2
 function showTab(id){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='manage')renderQuestions();if(id==='stats')renderStats();if(id==='quiz')renderQuizSessionFilters(true);window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 function renderHome(){document.getElementById('statTotal').textContent=questions.length;document.getElementById('statScience').textContent=questions.filter(q=>q.subject==='理科').length;document.getElementById('statSocial').textContent=questions.filter(q=>q.subject==='社会').length;document.getElementById('statReview').textContent=questions.filter(q=>q.wrong>0).length}
-function newQuestion(){document.getElementById('editor').classList.remove('hide');document.getElementById('editorTitle').textContent='問題を追加';['editId','fUnit','fQuestion','fAnswer','fExplanation'].forEach(id=>document.getElementById(id).value='');document.getElementById('fSubject').value='理科';document.getElementById('editor').scrollIntoView({behavior:'smooth'})}
+function newQuestion(){document.getElementById('editor').classList.remove('hide');document.getElementById('editorTitle').textContent='問題を追加';['editId','fUnit','fQuestion','fAnswer','fExplanation','fOptions'].forEach(id=>document.getElementById(id).value='');document.getElementById('fSubject').value='理科';document.getElementById('fQuestionType').value='word';document.getElementById('editor').scrollIntoView({behavior:'smooth'})}
 function closeEditor(){document.getElementById('editor').classList.add('hide')}
-function saveQuestion(){let id=document.getElementById('editId').value;let q={id:id||uid(),subject:document.getElementById('fSubject').value,unit:document.getElementById('fUnit').value.trim(),question:document.getElementById('fQuestion').value.trim(),answer:document.getElementById('fAnswer').value.trim(),explanation:document.getElementById('fExplanation').value.trim(),wrong:0,attempts:0,correct:0};if(!q.question||!q.answer){alert('問題と答えを入力してください。');return}if(id){let old=questions.find(x=>x.id===id);q.wrong=old.wrong;q.attempts=old.attempts;q.correct=old.correct;questions=questions.map(x=>x.id===id?q:x)}else questions.unshift(q);persist();closeEditor();renderQuestions()}
-function editQuestion(id){let q=questions.find(x=>x.id===id);if(!q)return;document.getElementById('editor').classList.remove('hide');document.getElementById('editorTitle').textContent='問題を編集';document.getElementById('editId').value=q.id;document.getElementById('fSubject').value=q.subject;document.getElementById('fUnit').value=q.unit;document.getElementById('fQuestion').value=q.question;document.getElementById('fAnswer').value=q.answer;document.getElementById('fExplanation').value=q.explanation;document.getElementById('editor').scrollIntoView({behavior:'smooth'})}
+function saveQuestion(){let id=document.getElementById('editId').value,type=document.getElementById('fQuestionType').value,options=document.getElementById('fOptions').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);let q={id:id||uid(),subject:document.getElementById('fSubject').value,unit:document.getElementById('fUnit').value.trim(),questionType:type,options:type==='choice'?options:[],question:document.getElementById('fQuestion').value.trim(),answer:document.getElementById('fAnswer').value.trim(),explanation:document.getElementById('fExplanation').value.trim(),wrong:0,attempts:0,correct:0};if(!q.question||!q.answer){alert('問題と正解を入力してください。');return}if(type==='choice'&&(options.length<2||!options.includes(q.answer))){alert('選択肢を2つ以上入力し、正解と同じ文字列を選択肢にも入れてください。');return}if(id){let old=questions.find(x=>x.id===id);q.wrong=old.wrong;q.attempts=old.attempts;q.correct=old.correct;questions=questions.map(x=>x.id===id?q:x)}else questions.unshift(q);persist();closeEditor();renderQuestions()}
+function editQuestion(id){let q=questions.find(x=>x.id===id);if(!q)return;document.getElementById('editor').classList.remove('hide');document.getElementById('editorTitle').textContent='問題を編集';document.getElementById('editId').value=q.id;document.getElementById('fSubject').value=q.subject;document.getElementById('fUnit').value=q.unit;document.getElementById('fQuestion').value=q.question;document.getElementById('fAnswer').value=q.answer;document.getElementById('fExplanation').value=q.explanation;document.getElementById('fQuestionType').value=q.questionType||'word';document.getElementById('fOptions').value=(q.options||[]).join('\n');document.getElementById('editor').scrollIntoView({behavior:'smooth'})}
 function deleteQuestion(id){if(confirm('この問題を削除しますか？')){questions=questions.filter(q=>q.id!==id);persist();renderQuestions()}}
 function renderQuestions(){let s=document.getElementById('searchQuestions').value.toLowerCase(),f=document.getElementById('filterSubject').value;let arr=questions.filter(q=>(f==='すべて'||q.subject===f)&&(`${q.question} ${q.unit} ${q.answer}`).toLowerCase().includes(s));let el=document.getElementById('questionList');if(!arr.length){el.innerHTML='<div class="empty">該当する問題がありません。</div>';return}el.innerHTML=arr.map(q=>`<div class="list-item"><div class="between"><div class="row"><span class="pill ${q.subject==='理科'?'science':'social'}">${esc(q.subject)}</span><span class="muted small">${esc(q.unit||'単元未設定')}</span></div><div class="row"><button class="btn ghost small" onclick="editQuestion('${q.id}')">編集</button><button class="btn danger small" onclick="deleteQuestion('${q.id}')">削除</button></div></div><div style="font-weight:700;margin:8px 0">${esc(q.question)}</div><div class="muted small">正解 ${q.correct} / 解答 ${q.attempts} ・復習 ${q.wrong}回</div></div>`).join('')}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -156,7 +159,9 @@ function beginQuiz(){
  pool=pool.sort(()=>Math.random()-.5);quizItems=count==='all'?pool:pool.slice(0,Number(count));quizIndex=0;quizCorrect=0;
  document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showQuestion();
 }
-function showQuestion(){let q=quizItems[quizIndex];document.getElementById('qCounter').textContent=`${quizIndex+1} / ${quizItems.length}`;document.getElementById('qCategory').textContent=`${q.subject} ・ ${q.unit||'単元未設定'}`;document.getElementById('qProgress').style.width=`${quizIndex/quizItems.length*100}%`;document.getElementById('qText').textContent=q.question;document.getElementById('qAnswer').textContent=q.answer;document.getElementById('qExplanation').textContent=q.explanation?'解説：'+q.explanation:'';document.getElementById('revealBtn').classList.remove('hide');document.getElementById('answerArea').classList.add('hide')}
+let selectedChoice='';function showQuestion(){let q=quizItems[quizIndex],type=q.questionType||'word';document.getElementById('qCounter').textContent=`${quizIndex+1} / ${quizItems.length}`;document.getElementById('qCategory').textContent=`${q.subject} ・ ${q.unit||'単元未設定'} ・ ${type==='choice'?'選択問題':'単語回答'}`;document.getElementById('qProgress').style.width=`${quizIndex/quizItems.length*100}%`;document.getElementById('qText').textContent=q.question;document.getElementById('qAnswer').textContent=q.answer;document.getElementById('qExplanation').textContent=q.explanation?'解説：'+q.explanation:'';document.getElementById('answerArea').classList.add('hide');document.getElementById('wordAnswerArea').classList.toggle('hide',type!=='word');document.getElementById('choiceAnswerArea').classList.toggle('hide',type!=='choice');document.getElementById('wordResponse').value='';selectedChoice='';if(type==='choice'){let opts=[...(q.options||[])].sort(()=>Math.random()-.5);document.getElementById('choiceOptions').innerHTML=opts.map(o=>`<label style="display:flex;gap:9px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px"><input type="radio" name="choiceResponse" value="${esc(o)}" onchange="selectedChoice=this.value;document.getElementById('choiceSubmit').disabled=false"><span>${esc(o)}</span></label>`).join('');document.getElementById('choiceSubmit').disabled=true}}
+function checkWordAnswer(){let typed=document.getElementById('wordResponse').value.trim(),q=quizItems[quizIndex];if(!typed){alert('答えを入力してください。');return}let ok=typed.replace(/\s+/g,'')===String(q.answer).trim().replace(/\s+/g,'');document.getElementById('answerArea').classList.remove('hide');let msg=document.createElement('div');msg.className=ok?'success':'error';msg.textContent=ok?'正解！':'不正解';document.getElementById('answerArea').prepend(msg);markAnswer(ok)}
+function checkChoiceAnswer(){if(!selectedChoice)return;let q=quizItems[quizIndex],ok=selectedChoice===q.answer;document.getElementById('answerArea').classList.remove('hide');let msg=document.createElement('div');msg.className=ok?'success':'error';msg.textContent=ok?'正解！':'不正解';document.getElementById('answerArea').prepend(msg);markAnswer(ok)}
 function revealAnswer(){document.getElementById('revealBtn').classList.add('hide');document.getElementById('answerArea').classList.remove('hide')}
 function markAnswer(correct){let q=questions.find(x=>x.id===quizItems[quizIndex].id);if(q){q.attempts=(q.attempts||0)+1;if(correct){q.correct=(q.correct||0)+1;q.wrong=Math.max(0,(q.wrong||0)-1);quizCorrect++}else q.wrong=(q.wrong||0)+1;logs.unshift({id:uid(),questionId:q.id,subject:q.subject,correct,date:new Date().toISOString()});logs=logs.slice(0,500)}quizIndex++;persist();if(quizIndex<quizItems.length)showQuestion();else showResult()}
 function showResult(){document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.remove('hide');document.getElementById('resultScore').textContent=`${quizCorrect} / ${quizItems.length}`;document.getElementById('resultText').textContent=`正答率 ${Math.round(quizCorrect/quizItems.length*100)}%。間違えた問題は復習メニューから解き直せます。`}
@@ -164,7 +169,7 @@ function renderStats(){let total=logs.length,correct=logs.filter(x=>x.correct).l
 function exportData(){let blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),questions,logs},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='risha-study-backup.json';a.click();URL.revokeObjectURL(a.href)}
 function importData(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!Array.isArray(d.questions))throw Error();let ids=new Set(questions.map(q=>q.id));let added=d.questions.filter(q=>q.question&&q.answer&&!ids.has(q.id)).map(q=>({...q,id:q.id||uid()}));questions=[...added,...questions];if(Array.isArray(d.logs))logs=[...d.logs,...logs].slice(0,500);persist();renderQuestions();alert(`${added.length}問を追加しました。`)}catch{alert('ファイル形式を確認してください。')}e.target.value=''};r.readAsText(file)}
 function downloadCsvTemplate(){
- const csv='grade,subject,session,question,answer,explanation\r\n';
+ const csv='grade,subject,session,question_type,question,options,answer,explanation\r\n';
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
  const url=URL.createObjectURL(blob);
  const a=document.createElement('a');
@@ -206,17 +211,17 @@ function importCsv(e){
  const file=e.target.files[0];if(!file)return;const status=document.getElementById('csvStatus');status.textContent='CSVを読み込んでいます…';
  const reader=new FileReader();reader.onload=()=>{try{
   const rows=parseCsv(String(reader.result||''));if(rows.length<2)throw new Error('見出し行とデータ行を含むCSVを選んでください。');
-  const headers=rows.shift().map(x=>x.trim().toLowerCase());const indexes={};['grade','subject','session','unit','question','answer','explanation'].forEach(k=>indexes[k]=headers.indexOf(k));
+  const headers=rows.shift().map(x=>x.trim().toLowerCase());const indexes={};['grade','subject','session','unit','question_type','question','options','answer','explanation'].forEach(k=>indexes[k]=headers.indexOf(k));
   if(indexes.subject<0||indexes.question<0||indexes.answer<0)throw new Error('列名に subject、question、answer が必要です。テンプレートを使ってください。');
   const existing=new Set(questions.map(q=>[q.subject,q.unit,q.question,q.answer].map(x=>String(x||'').trim()).join('\\u241f')));let added=0,duplicates=0,invalid=0;
   rows.forEach(cols=>{
    if(cols.every(v=>!String(v||'').trim()))return;
    const get=k=>indexes[k]>=0?String(cols[indexes[k]]??'').trim():'';
-   const subject=get('subject'),question=get('question'),answer=get('answer'),explanation=get('explanation');let unit=get('unit');
+   const subject=get('subject'),question=get('question'),answer=get('answer'),explanation=get('explanation'),questionType=get('question_type')==='choice'?'choice':'word',options=get('options').split('|').map(x=>x.trim()).filter(Boolean);let unit=get('unit');
    if(!unit&&(get('grade')||get('session'))){const session=get('session');const formatted=session?(session.startsWith('第')?session:('第'+session.replace(/回$/,'')+'回')):'';unit=[get('grade'),formatted].filter(Boolean).join('・')}
-   if(!['理科','社会'].includes(subject)||!question||!answer){invalid++;return}
+   if(!['理科','社会'].includes(subject)||!question||!answer||(questionType==='choice'&&(options.length<2||!options.includes(answer)))){invalid++;return}
    const key=[subject,unit,question,answer].join('\\u241f');if(existing.has(key)){duplicates++;return}existing.add(key);
-   questions.unshift({id:uid(),subject,unit,question,answer,explanation,wrong:0,attempts:0,correct:0});added++;
+   questions.unshift({id:uid(),subject,unit,questionType,options:questionType==='choice'?options:[],question,answer,explanation,wrong:0,attempts:0,correct:0});added++;
   });
   if(added){persist();renderQuestions()}status.textContent='登録完了：'+added+'問追加・'+duplicates+'問重複スキップ・'+invalid+'行読み込み対象外。';alert(status.textContent);
  }catch(err){status.textContent='読み込みエラー：'+err.message;alert(status.textContent)}e.target.value=''};reader.onerror=()=>{status.textContent='ファイルを読み込めませんでした。'};reader.readAsText(file,'UTF-8');
