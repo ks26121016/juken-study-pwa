@@ -191,6 +191,7 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const firebaseAuth = firebase.auth();
 const firestore = firebase.firestore();
+let cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null,cloudDownloadInProgress=false;
 firebaseAuth.getRedirectResult().then(result => {
   const status=document.getElementById("firebaseAuthStatus");
   if(result && result.user) status.textContent="Googleログイン成功："+(result.user.email||"");
@@ -249,7 +250,6 @@ firebaseAuth.onAuthStateChanged(user => {
 const KEY='jukenStudy.questions.v1', LOG='jukenStudy.logs.v1';
 let questions=load(KEY,[]), logs=load(LOG,[]), quizItems=[], quizIndex=0, quizCorrect=0;
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}}
-let cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null,cloudDownloadInProgress=false;
 function persist(){
  localStorage.setItem(KEY,JSON.stringify(questions));localStorage.setItem(LOG,JSON.stringify(logs));renderHome();renderStats();
  if(cloudSyncReady&&!cloudApplying)scheduleCloudPush();
