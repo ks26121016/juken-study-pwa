@@ -180,26 +180,28 @@ const firebaseAuth = firebase.auth();
 const firestore = firebase.firestore();
 firebaseAuth.getRedirectResult().then(result => {
   const status=document.getElementById("firebaseAuthStatus");
-  if(result && result.user) {
-    status.textContent="Googleログイン成功："+(result.user.email||"");
-  } else {
-    status.textContent="ログイン結果を確認しました。未ログインの場合は、もう一度ログインしてください。";
-  }
+  if(result && result.user) status.textContent="Googleログイン成功："+(result.user.email||"");
 }).catch(error => {
-  console.error("Firebase login redirect error:", error);
+  console.error("Firebase redirect result:",error);
   const status=document.getElementById("firebaseAuthStatus");
-  if(status) status.textContent="ログインエラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
+  if(status) status.textContent="認証エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
 });
 document.getElementById("firebaseSignInBtn").addEventListener("click", async () => {
+  const status=document.getElementById("firebaseAuthStatus");
   try {
-    document.getElementById("firebaseAuthStatus").textContent="Googleログインを開始しています…";
+    status.textContent="Googleログイン画面を開いています…";
     await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-    const provider = new firebase.auth.GoogleAuthProvider();
+    const provider=new firebase.auth.GoogleAuthProvider();
     provider.setCustomParameters({prompt:"select_account"});
-    await firebaseAuth.signInWithRedirect(provider);
+    const result=await firebaseAuth.signInWithPopup(provider);
+    status.textContent="Googleログイン成功："+(result.user.email||"");
   } catch(error) {
-    console.error(error);
-    document.getElementById("firebaseAuthStatus").textContent="ログインを開始できません ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
+    console.error("Firebase popup login error:",error);
+    const code=error.code||"unknown";
+    status.textContent="ログインエラー ["+code+"]："+(error.message||"詳細不明");
+    if(code==="auth/popup-blocked"||code==="auth/popup-closed-by-user") {
+      status.textContent+="。ポップアップの許可を確認してください。";
+    }
   }
 });
 document.getElementById("firebaseSignOutBtn").addEventListener("click", async () => {
