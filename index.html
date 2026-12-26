@@ -178,18 +178,28 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const firebaseAuth = firebase.auth();
 const firestore = firebase.firestore();
-firebaseAuth.getRedirectResult().catch(error => {
+firebaseAuth.getRedirectResult().then(result => {
+  const status=document.getElementById("firebaseAuthStatus");
+  if(result && result.user) {
+    status.textContent="Googleログイン成功："+(result.user.email||"");
+  } else {
+    status.textContent="ログイン結果を確認しました。未ログインの場合は、もう一度ログインしてください。";
+  }
+}).catch(error => {
   console.error("Firebase login redirect error:", error);
   const status=document.getElementById("firebaseAuthStatus");
-  if(status) status.textContent="ログインエラー："+(error.message||error.code);
+  if(status) status.textContent="ログインエラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
 });
 document.getElementById("firebaseSignInBtn").addEventListener("click", async () => {
   try {
+    document.getElementById("firebaseAuthStatus").textContent="Googleログインを開始しています…";
+    await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
     const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({prompt:"select_account"});
     await firebaseAuth.signInWithRedirect(provider);
   } catch(error) {
     console.error(error);
-    document.getElementById("firebaseAuthStatus").textContent="ログインを開始できません："+(error.message||error.code);
+    document.getElementById("firebaseAuthStatus").textContent="ログインを開始できません ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
   }
 });
 document.getElementById("firebaseSignOutBtn").addEventListener("click", async () => {
