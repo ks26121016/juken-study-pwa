@@ -126,8 +126,14 @@ function renderStats(){let total=logs.length,correct=logs.filter(x=>x.correct).l
 function exportData(){let blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),questions,logs},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='risha-study-backup.json';a.click();URL.revokeObjectURL(a.href)}
 function importData(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!Array.isArray(d.questions))throw Error();let ids=new Set(questions.map(q=>q.id));let added=d.questions.filter(q=>q.question&&q.answer&&!ids.has(q.id)).map(q=>({...q,id:q.id||uid()}));questions=[...added,...questions];if(Array.isArray(d.logs))logs=[...d.logs,...logs].slice(0,500);persist();renderQuestions();alert(`${added.length}問を追加しました。`)}catch{alert('ファイル形式を確認してください。')}e.target.value=''};r.readAsText(file)}
 function downloadCsvTemplate(){
- const sample='grade,subject,session,question,answer,explanation\\r\\n小4,理科,17,水に溶けたとき電流を通す物質を何という？,電解質,水溶液中で電流を通す性質を持つ物質。\\r\\n小4,社会,18,日本で米の生産量が多い県の例は？,新潟県,新潟県は米の産地として知られる。';
- const blob=new Blob(['\\uFEFF'+sample],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='risha-study-template.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const csv='grade,subject,session,question,answer,explanation\\r\\n';
+ const blob=new Blob(['\\uFEFF',csv],{type:'text/csv;charset=utf-8'});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url;
+ a.download='risha-study-template.csv';
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function parseCsv(text){
  text=text.replace(/^\uFEFF/,'');const rows=[];let row=[],field='',quoted=false;
