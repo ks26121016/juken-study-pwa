@@ -72,7 +72,7 @@
 <section id="firebaseAuthPanel" class="card" style="margin:12px 16px 0;padding:12px 16px">
 <div class="between" style="align-items:center;gap:10px">
 <div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="overflow-wrap:anywhere"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div><div id="firebaseDiagnosticStatus" class="small" role="status" style="display:none;margin-top:8px;padding:10px;border:2px solid #b42318;border-radius:8px;background:#fff4f2;color:#8a1c13;white-space:pre-wrap;font-weight:600"></div></div>
-<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseBackupBtn" class="btn hide" type="button">端末データをクラウドへ初回保存</button><button id="firebaseDownloadBtn" class="btn secondary hide" type="button">クラウドの問題・学習記録をこの端末に読み込む</button><button id="firebaseCheckCloudBtn" class="btn secondary hide" type="button">クラウドの登録件数を確認</button><button id="firebaseDeltaSyncBtn" class="btn secondary hide" type="button" disabled>未同期の問題3問を送信（準備中）</button><button id="firebaseFetchMissingBtn" class="btn secondary hide" type="button">クラウドから不足3問を取得</button></div>
+<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseBackupBtn" class="btn hide" type="button">端末データをクラウドへ初回保存</button><button id="firebaseDownloadBtn" class="btn secondary hide" type="button">クラウドの問題・学習記録をこの端末に読み込む</button><button id="firebaseCheckCloudBtn" class="btn secondary hide" type="button">クラウドの登録件数を確認</button><button id="firebaseDeltaSyncBtn" class="btn secondary hide" type="button" disabled>未同期の問題3問を送信（準備中）</button><button id="firebaseFetchMissingBtn" class="btn secondary hide" type="button">クラウドから不足3問を取得</button><button id="firebaseQuestionDiffSyncBtn" class="btn secondary hide" type="button">問題の差分を双方向同期</button></div>
 </div>
 </section>
 
@@ -236,6 +236,7 @@ firebaseAuth.onAuthStateChanged(user => {
     document.getElementById("firebaseCheckCloudBtn").classList.remove("hide");
     document.getElementById("firebaseDeltaSyncBtn").classList.remove("hide");
     document.getElementById("firebaseFetchMissingBtn").classList.remove("hide");
+    document.getElementById("firebaseQuestionDiffSyncBtn").classList.remove("hide");
     startRealtimeCloudSync(user);
   } else {
     status.textContent="未ログイン。ログインするとクラウド同期を利用できます。";
@@ -247,6 +248,7 @@ firebaseAuth.onAuthStateChanged(user => {
     document.getElementById("firebaseCheckCloudBtn").classList.add("hide");
     document.getElementById("firebaseDeltaSyncBtn").classList.add("hide");
     document.getElementById("firebaseFetchMissingBtn").classList.add("hide");
+    document.getElementById("firebaseQuestionDiffSyncBtn").classList.add("hide");
   }
 });
 </script>
@@ -456,6 +458,53 @@ async function fetchKnownMissingQuestions(){
  }
 }
 document.getElementById("firebaseFetchMissingBtn").addEventListener("click",fetchKnownMissingQuestions);
+
+async function syncQuestionDifferencesBothWays(){
+ const status=document.getElementById("firebaseCloudStatus");
+ const button=document.getElementById("firebaseQuestionDiffSyncBtn");
+ const user=firebaseAuth.currentUser;
+ if(!user){if(status)status.textContent="Googleログインが必要です。";return}
+ if(!confirm("クラウドの問題一覧だけを照合し、端末にしかない問題をクラウドへ追加し、クラウドにしかない問題を端末へ追加します。同じIDの内容が異なる問題は上書きせず保留します。学習記録・削除処理には触れません。続けますか？"))return;
+ button.disabled=true;
+ try{
+  const ref=firestore.collection("users").doc(user.uid).collection("questions");
+  if(status)status.textContent="クラウドの問題IDを照合しています…";
+  const snap=await ref.get({source:"server"});
+  const remote=new Map(snap.docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
+  const local=new Map(questions.filter(q=>q&&q.id).map(q=>[String(q.id),q]));
+  const localOnly=[...local.keys()].filter(id=>!remote.has(id));
+  const remoteOnly=[...remote.keys()].filter(id=>!local.has(id));
+  const conflicts=[...local.keys()].filter(id=>remote.has(id)&&!cloudSame(local.get(id),remote.get(id)));
+  if(status)status.textContent="照合結果：端末のみ "+localOnly.length+" 問／クラウドのみ "+remoteOnly.length+" 問／同一IDの内容相違 "+conflicts.length+" 問。";
+  for(let i=0;i<localOnly.length;i++){
+   const id=localOnly[i];
+   await ref.doc(id).set({...JSON.parse(JSON.stringify(local.get(id))),_syncUpdatedAt:Date.now()});
+   if(status)status.textContent="端末からクラウドへ追加中… "+(i+1)+"/"+localOnly.length+" 問";
+  }
+  const added=remoteOnly.map(id=>remote.get(id));
+  if(added.length){
+   questions=[...added,...questions];
+   localStorage.setItem(KEY,JSON.stringify(questions));
+   syncBaseline.questions=syncItemMap(questions);
+   const q=loadSyncQueue();
+   q.questions.upsert=q.questions.upsert.filter(id=>!remoteOnly.includes(String(id)));
+   q.questions.deleted=q.questions.deleted.filter(id=>!remoteOnly.includes(String(id)));
+   saveSyncQueue(q);
+   renderQuestions();renderHome();renderStats();
+  }
+  const q=loadSyncQueue();
+  q.questions.upsert=q.questions.upsert.filter(id=>!localOnly.includes(String(id)));
+  saveSyncQueue(q);
+  if(status)status.textContent="問題の差分同期完了：クラウドへ "+localOnly.length+" 問追加／端末へ "+remoteOnly.length+" 問追加。現在この端末 "+questions.length+" 問。"+(conflicts.length?" 同一IDの内容相違 "+conflicts.length+" 問は上書きせず保留。":"");
+  alert("問題の差分同期が完了しました。\nクラウドへ追加："+localOnly.length+"問\nこの端末へ追加："+remoteOnly.length+"問\n同一IDの内容相違："+conflicts.length+"問（上書きなし）\nこの端末の問題数："+questions.length+"問");
+ }catch(error){
+  console.error("Bidirectional question diff sync failed:",error);
+  if(status)status.textContent="差分同期エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明")+"。端末内データは保持しています。";
+  alert("差分同期に失敗しました。\n"+(error.message||error)+"\n端末内データは保持しています。");
+ }finally{button.disabled=false}
+}
+document.getElementById("firebaseQuestionDiffSyncBtn").addEventListener("click",syncQuestionDifferencesBothWays);
+
 
 function refreshDeltaSyncButton(){
  const button=document.getElementById("firebaseDeltaSyncBtn");
