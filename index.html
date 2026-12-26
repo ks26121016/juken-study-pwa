@@ -255,6 +255,20 @@ function syncItemMap(items){const m=new Map();(items||[]).forEach(x=>{if(x&&x.id
 let syncBaseline={questions:syncItemMap(questions),logs:syncItemMap(logs)};
 function loadSyncQueue(){try{return JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY))||{questions:{upsert:[],deleted:[]},logs:{upsert:[],deleted:[]}}}catch{return {questions:{upsert:[],deleted:[]},logs:{upsert:[],deleted:[]}}}}
 function saveSyncQueue(q){localStorage.setItem(SYNC_QUEUE_KEY,JSON.stringify(q))}
+function seedKnownMissingQuestionChanges(){
+ const marker="jukenStudy.syncMigration.v1";
+ if(localStorage.getItem(marker)==="done")return;
+ const knownMissing=["my4xrqhy3tzmy","my4xrqhy4gx43","my4xrqhycfju8"];
+ const localIds=new Set(questions.filter(q=>q&&q.id).map(q=>String(q.id)));
+ const present=knownMissing.filter(id=>localIds.has(id));
+ const queue=loadSyncQueue();
+ const pending=new Set(queue.questions.upsert);
+ present.forEach(id=>{pending.add(id);queue.questions.deleted=queue.questions.deleted.filter(x=>x!==id)});
+ queue.questions.upsert=[...pending];
+ saveSyncQueue(queue);
+ localStorage.setItem(marker,"done");
+}
+seedKnownMissingQuestionChanges();
 function recordLocalChanges(){
  const queue=loadSyncQueue();
  [["questions",questions],["logs",logs]].forEach(([name,items])=>{
