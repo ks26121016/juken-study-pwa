@@ -110,7 +110,7 @@
 <div id="choiceAnswerArea" class="hide"><div id="choiceOptions" class="field"></div><button class="btn" id="choiceSubmit" onclick="checkChoiceAnswer()" disabled>答え合わせ</button></div>
 <div id="feedbackPanel" class="hide"><div id="feedbackResult" style="font-size:22px;font-weight:800;margin-bottom:10px"></div><div class="answer" id="qAnswer"></div><div class="muted" id="qExplanation"></div><button class="btn" id="nextQuestionBtn" style="margin-top:16px" onclick="nextQuestion()">次の問題へ</button></div>
 </div>
-<div id="quizResult" class="card hide" style="margin-top:14px"><h2>演習終了</h2><div class="stat" id="resultScore">0 / 0</div><p id="resultText" class="muted"></p><button class="btn" onclick="startQuiz('すべて','review')">間違えた問題を復習</button> <button class="btn secondary" onclick="returnToQuizSetup()">出題条件を再選択</button></div>
+<div id="quizResult" class="card hide" style="margin-top:14px"><h2>演習終了</h2><div class="stat" id="resultScore">0 / 0</div><p id="resultText" class="muted"></p><button class="btn" onclick="startReviewFromLastSession()">間違えた問題を復習</button> <button class="btn secondary" onclick="returnToQuizSetup()">出題条件を再選択</button></div>
 </section>
 <section id="manage" class="panel">
 <div class="between"><div><h1 style="font-size:22px;margin:0">問題管理</h1><div class="muted">問題を追加・編集・削除できます。</div></div><button class="btn" onclick="newQuestion()">＋ 問題追加</button></div>
@@ -606,10 +606,25 @@ function returnToQuizSetup(){
  window.scrollTo({top:0,behavior:'smooth'});
 }
 function startQuiz(subject,scope){showTab('quiz');document.getElementById('quizSetup').classList.remove('hide');document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizSubject').value=subject;document.getElementById('quizScope').value=scope;renderQuizSessionFilters(true)}
+let lastQuizConditions=null;
+function startReviewFromLastSession(){
+ if(!lastQuizConditions){startQuiz('すべて','review');return}
+ showTab('quiz');
+ document.getElementById('quizSetup').classList.remove('hide');
+ document.getElementById('quizArea').classList.add('hide');
+ document.getElementById('quizResult').classList.add('hide');
+ document.getElementById('quizSubject').value=lastQuizConditions.subject;
+ document.getElementById('quizGrade').value=lastQuizConditions.grade;
+ document.getElementById('quizScope').value='review';
+ renderQuizSessionFilters(true);
+ const selected=new Set(lastQuizConditions.sessions);
+ document.querySelectorAll('.quiz-session-check').forEach(x=>{x.checked=selected.has(x.value)});
+}
 function beginQuiz(){
  const s=document.getElementById('quizSubject').value,grade=document.getElementById('quizGrade').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;
  const checks=[...document.querySelectorAll('.quiz-session-check')],selected=checks.filter(x=>x.checked).map(x=>x.value),allSessions=checks.length===0||selected.length===checks.length;
  if(checks.length&&selected.length===0){alert('出題する回を1つ以上選択してください。');return}
+ lastQuizConditions={subject:s,grade,sessions:selected.slice()};
  let pool=questions.filter(q=>(s==='すべて'||q.subject===s)&&(grade==='all'||getQuestionGrade(q)===grade)&&(allSessions||selected.includes(getQuestionSession(q)))&&(scope==='all'||q.wrong>0));
  if(!pool.length){alert('選択した条件に該当する問題がありません。学年・回・科目・出題範囲を確認してください。');return}
  pool=pool.sort(()=>Math.random()-.5);quizItems=count==='all'?pool:pool.slice(0,Number(count));quizIndex=0;quizCorrect=0;
