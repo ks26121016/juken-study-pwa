@@ -283,6 +283,8 @@ async function pushLocalChangesToCloud(){
  const status=document.getElementById("firebaseCloudStatus");
  try{
   const base=firestore.collection("users").doc(user.uid);
+  if(status)status.textContent="Firestoreのネットワークを再接続しています…";
+  await firestore.enableNetwork();
   const all=[
    ...questions.filter(x=>x&&x.id).map(x=>({col:"questions",item:x})),
    ...logs.filter(x=>x).map((x,i)=>({col:"logs",item:{...x,id:String(x.id||("legacy-"+i))}}))
@@ -297,27 +299,24 @@ async function pushLocalChangesToCloud(){
    return;
   }
   let completed=0;
-  if(status)status.textContent="クラウドへの差分保存を開始… 0/"+total+"件";
-  for(let i=0;i<pending.length;i+=10){
-   const part=pending.slice(i,i+10);
-   const batch=firestore.batch();
-   const stamped=part.map(({col,item})=>{
-    const data={...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Date.now()};
-    const ref=base.collection(col).doc(String(item.id));
-    batch.set(ref,data,{merge:true});
-    return {col,id:String(item.id),data};
-   });
-   if(status)status.textContent="クラウドへ差分保存中… "+completed+"/"+total+"件";
+  if(status)status.textContent="クラウドへ個別保存を開始… 0/"+total+"件";
+  for(const {col,item} of pending){
+   const id=String(item.id);
+   const data={...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Date.now()};
+   if(status)status.textContent="クラウドへ個別保存中… "+completed+"/"+total+"件（"+col+" / "+id+"）";
    let timeoutId;
    try{
     await Promise.race([
-     batch.commit(),
-     new Promise((_,reject)=>{timeoutId=setTimeout(()=>reject(Object.assign(new Error("Firestoreへの応答が30秒以内にありません。通信状態またはFirestore側を確認してください。"),{code:"sync-timeout"})),30000)})
+     base.collection(col).doc(id).set(data,{merge:true}),
+     new Promise((_,reject)=>{timeoutId=setTimeout(()=>reject(Object.assign(new Error("Firestoreへの個別書き込みが20秒以内に完了しません。対象："+col+"/"+id+"。通信状態・Firestoreルールを確認してください。"),{code:"sync-timeout",syncDocument:col+"/"+id})),20000)})
     ]);
+   }catch(error){
+    error.message=(error.message||"書き込みに失敗しました")+"（対象："+col+"/"+id+"）";
+    throw error;
    }finally{clearTimeout(timeoutId)}
-   stamped.forEach(({col,id,data})=>cloudRemoteData[col].set(id,data));
-   completed+=part.length;
-   if(status)status.textContent="クラウドへ差分保存済み… "+completed+"/"+total+"件";
+   cloudRemoteData[col].set(id,{...data,id});
+   completed++;
+   if(status)status.textContent="クラウドへ個別保存済み… "+completed+"/"+total+"件";
   }
   if(status)status.textContent="自動同期完了：変更分 "+total+" 件を保存（問題 "+questions.length+" 問・学習記録 "+logs.length+" 件）";
  }catch(error){
