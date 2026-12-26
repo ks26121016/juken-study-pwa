@@ -191,7 +191,7 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const firebaseAuth = firebase.auth();
 const firestore = firebase.firestore();
-var cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null,cloudDownloadInProgress=false;
+var cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null,cloudDownloadInProgress=false,cloudPushInProgress=false,cloudPushAgain=false;
 firebaseAuth.getRedirectResult().then(result => {
   const status=document.getElementById("firebaseAuthStatus");
   if(result && result.user) status.textContent="Googleログイン成功："+(result.user.email||"");
@@ -255,27 +255,40 @@ function persist(){
  if(cloudSyncReady&&!cloudApplying)scheduleCloudPush();
 }
 function scheduleCloudPush(){
+ if(!cloudSyncReady||cloudApplying)return;
  clearTimeout(cloudPushTimer);
  cloudPushTimer=setTimeout(()=>pushLocalChangesToCloud().catch(err=>{
   console.error("Auto sync upload failed:",err);
   const el=document.getElementById("firebaseCloudStatus");
-  if(el)el.textContent="自動同期の保存エラー："+(err.message||err.code||"不明なエラー");
- }),700);
+  if(el)el.textContent="自動同期の保存エラー ["+(err.code||"unknown")+"]："+(err.message||"不明なエラー");
+ }),500);
 }
 async function pushLocalChangesToCloud(){
- const user=firebaseAuth.currentUser;if(!user||!cloudSyncReady||cloudApplying)return;
- const base=firestore.collection("users").doc(user.uid);
- const all=[...questions.filter(x=>x&&x.id).map(x=>({col:"questions",item:x})),...logs.filter(x=>x).map((x,i)=>({col:"logs",item:{...x,id:String(x.id||("legacy-"+i))}}))];
- for(let i=0;i<all.length;i+=400){
-  const batch=firestore.batch();
-  all.slice(i,i+400).forEach(({col,item})=>{
-   const ref=base.collection(col).doc(String(item.id));
-   batch.set(ref,{...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Date.now()},{merge:true});
-  });
-  await batch.commit();
+ const user=firebaseAuth.currentUser;
+ if(!user||!cloudSyncReady||cloudApplying)return;
+ if(cloudPushInProgress){cloudPushAgain=true;return}
+ cloudPushInProgress=true;
+ const status=document.getElementById("firebaseCloudStatus");
+ try{
+  const base=firestore.collection("users").doc(user.uid);
+  const all=[...questions.filter(x=>x&&x.id).map(x=>({col:"questions",item:x})),...logs.filter(x=>x).map((x,i)=>({col:"logs",item:{...x,id:String(x.id||("legacy-"+i))}}))];
+  if(status)status.textContent="クラウドへ自動保存中… 問題 "+questions.length+" 問・学習記録 "+logs.length+" 件";
+  for(let i=0;i<all.length;i+=400){
+   const batch=firestore.batch();
+   all.slice(i,i+400).forEach(({col,item})=>{
+    const ref=base.collection(col).doc(String(item.id));
+    batch.set(ref,{...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Date.now()},{merge:true});
+   });
+   await batch.commit();
+  }
+  if(status)status.textContent="自動同期中。クラウド保存成功：問題 "+questions.length+" 問・学習記録 "+logs.length+" 件";
+ }catch(error){
+  if(status)status.textContent="自動同期の保存エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
+  throw error;
+ }finally{
+  cloudPushInProgress=false;
+  if(cloudPushAgain){cloudPushAgain=false;scheduleCloudPush()}
  }
- const el=document.getElementById("firebaseCloudStatus");
- if(el)el.textContent="自動同期中。問題 "+questions.length+" 問・学習記録 "+logs.length+" 件";
 }
 function startRealtimeCloudSync(user){
  cloudUnsubs.forEach(fn=>fn());cloudUnsubs=[];cloudSyncReady=false;
@@ -308,9 +321,11 @@ function startRealtimeCloudSync(user){
   if(col==="questions")firstQ=true;
   if(col==="logs")firstL=true;
   if(firstQ&&firstL){
-   cloudSyncReady=true;
-   if(status)status.textContent="自動同期中。問題 "+questions.length+" 問・学習記録 "+logs.length+" 件"+(snap.metadata&&snap.metadata.fromCache?"（端末キャッシュから接続）":"");
-   scheduleCloudPush();
+   if(!cloudSyncReady){
+    cloudSyncReady=true;
+    if(status)status.textContent="同期準備完了。PC・スマホの端末データをクラウドへ自動保存します…";
+    scheduleCloudPush();
+   }
   }else if(status){
    status.textContent="Firestore接続中… "+(firstQ?"問題受信済み":"問題待ち")+"／"+(firstL?"学習記録受信済み":"学習記録待ち");
   }
