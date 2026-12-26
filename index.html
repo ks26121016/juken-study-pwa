@@ -249,10 +249,27 @@ firebaseAuth.onAuthStateChanged(user => {
 <script>
 const KEY='jukenStudy.questions.v1', LOG='jukenStudy.logs.v1';
 let questions=load(KEY,[]), logs=load(LOG,[]), quizItems=[], quizIndex=0, quizCorrect=0;
+const SYNC_QUEUE_KEY="jukenStudy.syncQueue.v2";
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}}
+function syncItemMap(items){const m=new Map();(items||[]).forEach(x=>{if(x&&x.id)m.set(String(x.id),JSON.stringify(x))});return m}
+let syncBaseline={questions:syncItemMap(questions),logs:syncItemMap(logs)};
+function loadSyncQueue(){try{return JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY))||{questions:{upsert:[],deleted:[]},logs:{upsert:[],deleted:[]}}}catch{return {questions:{upsert:[],deleted:[]},logs:{upsert:[],deleted:[]}}}}
+function saveSyncQueue(q){localStorage.setItem(SYNC_QUEUE_KEY,JSON.stringify(q))}
+function recordLocalChanges(){
+ const queue=loadSyncQueue();
+ [["questions",questions],["logs",logs]].forEach(([name,items])=>{
+  const now=syncItemMap(items),before=syncBaseline[name],upsert=new Set(queue[name].upsert),deleted=new Set(queue[name].deleted);
+  now.forEach((value,id)=>{if(before.get(id)!==value){upsert.add(id);deleted.delete(id)}});
+  before.forEach((value,id)=>{if(!now.has(id)){deleted.add(id);upsert.delete(id)}});
+  queue[name].upsert=[...upsert];queue[name].deleted=[...deleted];
+  syncBaseline[name]=now;
+ });
+ saveSyncQueue(queue);
+}
 function persist(){
- localStorage.setItem(KEY,JSON.stringify(questions));localStorage.setItem(LOG,JSON.stringify(logs));renderHome();renderStats();
- if(cloudSyncReady&&!cloudApplying)scheduleCloudPush();
+ localStorage.setItem(KEY,JSON.stringify(questions));localStorage.setItem(LOG,JSON.stringify(logs));
+ recordLocalChanges();
+ renderHome();renderStats();
 }
 function scheduleCloudPush(){
  if(!cloudSyncReady||cloudApplying)return;
@@ -334,10 +351,12 @@ function startRealtimeCloudSync(user){
  cloudApplying=false;
  cloudRemoteData={questions:new Map(),logs:new Map()};
  const status=document.getElementById("firebaseCloudStatus");
- if(status)status.textContent="自動同期を一時停止中です。過剰アクセス防止のため、クラウド操作を停止しています。端末内データは通常どおり利用できます。";
+ const q=loadSyncQueue();
+ const pending=q.questions.upsert.length+q.questions.deleted.length+q.logs.upsert.length+q.logs.deleted.length;
+ if(status)status.textContent="同期方式を再構築中：自動通信・リアルタイム監視は停止中です。端末内データは保存されます。未同期変更 "+pending+" 件。";
  ["firebaseBackupBtn","firebaseDownloadBtn","firebaseCheckCloudBtn"].forEach(id=>{
   const button=document.getElementById(id);
-  if(button){button.disabled=true;button.title="過剰アクセス防止のため一時停止中です";}
+  if(button){button.disabled=true;button.title="新しい差分同期の検証が完了するまで停止中です";}
  });
 }
 
@@ -547,6 +566,9 @@ function normCsv(v){return String(v||'').trim().toLowerCase()}
 
 
 async function uploadLocalDataToFirestore(){
+ const status=document.getElementById("firebaseCloudStatus");
+ if(status)status.textContent="停止中：全件一括保存は過剰アクセス防止のため無効です。";
+ return;
  const user=firebaseAuth.currentUser;
  const status=document.getElementById("firebaseCloudStatus");
  const button=document.getElementById("firebaseBackupBtn");
@@ -586,6 +608,9 @@ async function uploadLocalDataToFirestore(){
 document.getElementById("firebaseBackupBtn").addEventListener("click",uploadLocalDataToFirestore);
 
 async function downloadCloudDataToDevice(){
+ const status=document.getElementById("firebaseCloudStatus");
+ if(status)status.textContent="停止中：全件ダウンロードは過剰アクセス防止のため無効です。";
+ return;
  const user=firebaseAuth.currentUser;
  const status=document.getElementById("firebaseCloudStatus");
  const button=document.getElementById("firebaseDownloadBtn");
@@ -631,6 +656,9 @@ async function downloadCloudDataToDevice(){
 document.getElementById("firebaseDownloadBtn").addEventListener("click",downloadCloudDataToDevice);
 
 async function checkCloudRecordCounts(){
+ const status=document.getElementById("firebaseCloudStatus");
+ if(status)status.textContent="停止中：Firestore利用枠の回復と差分同期の検証が終わるまで確認通信を停止しています。";
+ return;
  const button=document.getElementById("firebaseCheckCloudBtn");
  const diagnostic=document.getElementById("firebaseDiagnosticStatus");
  const status=document.getElementById("firebaseCloudStatus");
