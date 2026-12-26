@@ -273,22 +273,25 @@ async function pushLocalChangesToCloud(){
   const base=firestore.collection("users").doc(user.uid);
   const all=[...questions.filter(x=>x&&x.id).map(x=>({col:"questions",item:x})),...logs.filter(x=>x).map((x,i)=>({col:"logs",item:{...x,id:String(x.id||("legacy-"+i))}}))];
   const total=all.length;
-  if(status)status.textContent="クラウドへ自動保存を開始… 問題 "+questions.length+" 問・学習記録 "+logs.length+" 件";
-  for(let i=0;i<all.length;i+=50){
-   const part=all.slice(i,i+50);
+  let completed=0;
+  if(status)status.textContent="クラウドへの保存を開始… 0/"+total+"件";
+  for(let i=0;i<all.length;i+=10){
+   const part=all.slice(i,i+10);
    const batch=firestore.batch();
    part.forEach(({col,item})=>{
     const ref=base.collection(col).doc(String(item.id));
     batch.set(ref,{...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Date.now()},{merge:true});
    });
-   if(status){
-    const qDone=all.slice(0,i).filter(x=>x.col==="questions").length;
-    const lDone=i-qDone;
-    const qNow=part.filter(x=>x.col==="questions").length;
-    const lNow=part.length-qNow;
-    status.textContent="クラウドへ保存中… "+Math.min(i+part.length,total)+"/"+total+"件（問題 "+qDone+"+"+qNow+"／学習記録 "+lDone+"+"+lNow+"）";
-   }
-   await batch.commit();
+   if(status)status.textContent="クラウドへ保存中… "+completed+"/"+total+"件（次の10件を送信中）";
+   let timeoutId;
+   try{
+    await Promise.race([
+     batch.commit(),
+     new Promise((_,reject)=>{timeoutId=setTimeout(()=>reject(Object.assign(new Error("Firestoreへの応答が30秒以内にありません。通信状態またはFirestore側を確認してください。"),{code:"sync-timeout"})),30000)})
+    ]);
+   }finally{clearTimeout(timeoutId)}
+   completed+=part.length;
+   if(status)status.textContent="クラウドへ保存済み… "+completed+"/"+total+"件";
   }
   if(status)status.textContent="自動同期中。クラウド保存成功：問題 "+questions.length+" 問・学習記録 "+logs.length+" 件";
  }catch(error){
