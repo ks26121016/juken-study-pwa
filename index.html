@@ -58,8 +58,8 @@
 <header class="top"><div class="top-inner"><div class="brand">📚 理社スタディ</div><div class="sub">中学受験の知識を、登録して・解いて・定着させる</div></div></header>
 <section id="firebaseAuthPanel" class="card" style="margin:12px 16px 0;padding:12px 16px">
 <div class="between" style="align-items:center;gap:10px">
-<div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="overflow-wrap:anywhere"></div></div>
-<div class="row" style="flex-shrink:0"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button></div>
+<div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="overflow-wrap:anywhere"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div></div>
+<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseBackupBtn" class="btn hide" type="button">端末データをクラウドへ初回保存</button></div>
 </div>
 </section>
 
@@ -218,11 +218,13 @@ firebaseAuth.onAuthStateChanged(user => {
     email.textContent=user.email||"";
     login.classList.add("hide");
     logout.classList.remove("hide");
+    document.getElementById("firebaseBackupBtn").classList.remove("hide");
   } else {
     status.textContent="未ログイン。ログインするとクラウド同期を利用できます。";
     email.textContent="";
     login.classList.remove("hide");
     logout.classList.add("hide");
+    document.getElementById("firebaseBackupBtn").classList.add("hide");
   }
 });
 </script>
@@ -402,6 +404,44 @@ function normCsv(v){return String(v||'').trim().toLowerCase()}
 
 
 
+async function uploadLocalDataToFirestore(){
+ const user=firebaseAuth.currentUser;
+ const status=document.getElementById("firebaseCloudStatus");
+ const button=document.getElementById("firebaseBackupBtn");
+ if(!user){alert("先にGoogleログインしてください。");return}
+ if(!confirm("この端末に保存されている問題 "+questions.length+" 問・学習記録 "+logs.length+" 件をFirestoreへ追加保存します。端末内のデータは削除しません。続けますか？"))return;
+ button.disabled=true;status.textContent="クラウドの既存データを確認しています…";
+ try{
+  const base=firestore.collection("users").doc(user.uid);
+  const [cloudQuestions,cloudLogs]=await Promise.all([base.collection("questions").get(),base.collection("logs").get()]);
+  const cloudCount=cloudQuestions.size+cloudLogs.size;
+  if(cloudCount>0&&!confirm("クラウドには既に問題 "+cloudQuestions.size+" 問・学習記録 "+cloudLogs.size+" 件があります。既存データは削除せず、同じIDはこの端末の内容で上書きして追加します。続けますか？")){
+   status.textContent="初回保存を中止しました。既存データは変更していません。";return;
+  }
+  const docs=[];
+  questions.forEach(q=>{if(q&&q.id)docs.push({collection:"questions",id:String(q.id),data:q})});
+  logs.forEach((x,i)=>{if(x)docs.push({collection:"logs",id:String(x.id||("legacy-"+i)),data:x})});
+  let written=0;
+  for(let offset=0;offset<docs.length;offset+=400){
+   const batch=firestore.batch();
+   docs.slice(offset,offset+400).forEach(item=>{
+    const ref=base.collection(item.collection).doc(item.id);
+    const clean=JSON.parse(JSON.stringify(item.data));
+    batch.set(ref,clean,{merge:true});
+   });
+   await batch.commit();written+=Math.min(400,docs.length-offset);
+   status.textContent="クラウドへ保存中… "+written+" / "+docs.length;
+  }
+  await base.collection("meta").doc("initialBackup").set({completedAt:firebase.firestore.FieldValue.serverTimestamp(),questions:questions.length,logs:logs.length,source:"local-device-backup"},{merge:true});
+  status.textContent="初回保存完了：問題 "+questions.length+" 問・学習記録 "+logs.length+" 件。端末内データも保持しています。";
+  alert("Firestoreへの初回保存が完了しました。問題 "+questions.length+" 問・学習記録 "+logs.length+" 件。画像はまだ端末内にあります。");
+ }catch(error){
+  console.error("Firestore initial backup failed:",error);
+  status.textContent="保存エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
+  alert("クラウド保存に失敗しました。端末内データは変更していません。画面のエラー表示を確認してください。");
+ }finally{button.disabled=false}
+}
+document.getElementById("firebaseBackupBtn").addEventListener("click",uploadLocalDataToFirestore);
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 renderHome();renderQuestions();renderStats();
 </script>
