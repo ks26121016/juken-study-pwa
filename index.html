@@ -200,21 +200,19 @@ function revealAnswer(){document.getElementById('revealBtn').classList.add('hide
 let answeredCurrent=false;function markAnswer(correct){if(answeredCurrent)return;answeredCurrent=true;let q=questions.find(x=>x.id===quizItems[quizIndex].id);if(q){q.attempts=(q.attempts||0)+1;if(correct){q.correct=(q.correct||0)+1;q.wrong=Math.max(0,(q.wrong||0)-1);quizCorrect++}else q.wrong=(q.wrong||0)+1;logs.unshift({id:uid(),questionId:q.id,subject:q.subject,correct,date:new Date().toISOString()});logs=logs.slice(0,500)}document.getElementById('wordResponse').disabled=true;document.querySelectorAll('#choiceOptions input').forEach(el=>el.disabled=true);document.querySelectorAll('#wordAnswerArea button,#choiceAnswerArea button').forEach(el=>el.disabled=true);document.getElementById('feedbackResult').textContent=correct?'正解！':'不正解';document.getElementById('feedbackResult').className=correct?'success':'error';document.getElementById('feedbackPanel').classList.remove('hide');document.getElementById('nextQuestionBtn').classList.remove('hide');persist()}function nextQuestion(){quizIndex++;if(quizIndex<quizItems.length){showQuestion()}else{showResult()}}
 function showResult(){document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.remove('hide');document.getElementById('resultScore').textContent=`${quizCorrect} / ${quizItems.length}`;document.getElementById('resultText').textContent=`正答率 ${Math.round(quizCorrect/quizItems.length*100)}%。間違えた問題は復習メニューから解き直せます。`}
 function addDemoLogs(){
- const old=logs.filter(x=>x.testData).length;if(old&&!confirm('既存の仮ログ'+old+'件を新しい30日分に入れ替えます。実際の学習記録は残ります。'))return;
+ const old=logs.filter(x=>x.testData).length;if(old&&!confirm('既存の仮ログ'+old+'件を新しい30日分（1日10問）に入れ替えます。実際の学習記録は残ります。'))return;
  const now=new Date(),items=[];
  for(let day=29;day>=0;day--){
   const date=new Date(now);date.setDate(now.getDate()-day);
-  const weekday=date.getDay(),weekend=weekday===0||weekday===6;
-  ['理科','社会'].forEach((subject,si)=>{
-   const count=weekend?8+((day*3+si*2)%5):5+((day*5+si*3)%4);
-   for(let k=0;k<count;k++){
-    const minute=9*60+((k*47+day*19+si*83)%(11*60));const d=new Date(date);d.setHours(Math.floor(minute/60),minute%60,(k*13+day*7+si*17)%60,0);
-    const wave=(day+si*4)%9;const correct=((k*3+day*2+si*5)%10)<(wave<3?6:wave<6?8:9);
-    items.push({id:'demo-'+uid(),questionId:'demo-question-'+subject,subject,correct,date:d.toISOString(),testData:true});
-   }
-  });
+  for(let k=0;k<10;k++){
+   const subject=Math.random()<0.5?'理科':'社会';
+   const minute=8*60+Math.floor(Math.random()*13*60);const d=new Date(date);d.setHours(Math.floor(minute/60),minute%60,Math.floor(Math.random()*60),0);
+   const correct=Math.random()<0.72;
+   items.push({id:'demo-'+uid(),questionId:'demo-question-'+subject,subject,correct,date:d.toISOString(),testData:true});
+  }
  }
- logs=[...items,...logs.filter(x=>!x.testData)].slice(0,500);persist();const s=document.getElementById('demoLogStatus');if(s)s.textContent='仮ログ'+items.length+'件を入れ替えました。直近30日のグラフを確認してください。';
+ for(let i=items.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[items[i],items[j]]=[items[j],items[i]]}
+ logs=[...items,...logs.filter(x=>!x.testData)].slice(0,500);persist();const s=document.getElementById('demoLogStatus');if(s)s.textContent='仮ログ300件（1日10問）を登録しました。理科・社会と正誤はランダムです。';
 }
 function removeDemoLogs(){const n=logs.filter(x=>x.testData).length;if(!n){const s=document.getElementById('demoLogStatus');if(s)s.textContent='削除する仮ログはありません。';return}if(!confirm('仮ログ'+n+'件を削除します。実際の学習記録は削除されません。'))return;logs=logs.filter(x=>!x.testData);persist();const s=document.getElementById('demoLogStatus');if(s)s.textContent='仮ログ'+n+'件を削除しました。'}
 function renderStats(){
