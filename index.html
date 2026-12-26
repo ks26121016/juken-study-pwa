@@ -39,6 +39,8 @@
 <div class="between"><div><h1 style="font-size:22px;margin:0">問題演習</h1><div class="muted" id="quizMeta">出題条件を選んでください。</div></div><button class="btn ghost" onclick="showTab('home')">終了</button></div>
 <div id="quizSetup" class="card" style="margin-top:14px">
 <div class="field"><label>科目</label><select id="quizSubject"><option>すべて</option><option>理科</option><option>社会</option></select></div>
+<div class="field"><label>学年</label><select id="quizGrade" onchange="renderQuizSessionFilters(true)"><option value="all">すべての学年</option></select></div>
+<div class="field"><label>回（複数選択可）</label><div class="row" style="margin-bottom:6px"><button type="button" class="btn ghost small" onclick="setQuizSessions(true)">すべて選択</button><button type="button" class="btn ghost small" onclick="setQuizSessions(false)">すべて解除</button></div><div id="quizSessions" class="row" style="gap:8px"></div><div class="muted small" id="quizSessionHint">選択した回の問題を出題します。</div></div>
 <div class="field"><label>出題範囲</label><select id="quizScope"><option value="all">すべての問題</option><option value="review">復習待ちのみ</option></select></div>
 <div class="field"><label>出題数</label><select id="quizCount"><option value="5">5問</option><option value="10" selected>10問</option><option value="20">20問</option><option value="all">全問</option></select></div>
 <button class="btn" onclick="beginQuiz()">出題を開始</button>
@@ -116,8 +118,41 @@ function editQuestion(id){let q=questions.find(x=>x.id===id);if(!q)return;docume
 function deleteQuestion(id){if(confirm('この問題を削除しますか？')){questions=questions.filter(q=>q.id!==id);persist();renderQuestions()}}
 function renderQuestions(){let s=document.getElementById('searchQuestions').value.toLowerCase(),f=document.getElementById('filterSubject').value;let arr=questions.filter(q=>(f==='すべて'||q.subject===f)&&(`${q.question} ${q.unit} ${q.answer}`).toLowerCase().includes(s));let el=document.getElementById('questionList');if(!arr.length){el.innerHTML='<div class="empty">該当する問題がありません。</div>';return}el.innerHTML=arr.map(q=>`<div class="list-item"><div class="between"><div class="row"><span class="pill ${q.subject==='理科'?'science':'social'}">${esc(q.subject)}</span><span class="muted small">${esc(q.unit||'単元未設定')}</span></div><div class="row"><button class="btn ghost small" onclick="editQuestion('${q.id}')">編集</button><button class="btn danger small" onclick="deleteQuestion('${q.id}')">削除</button></div></div><div style="font-weight:700;margin:8px 0">${esc(q.question)}</div><div class="muted small">正解 ${q.correct} / 解答 ${q.attempts} ・復習 ${q.wrong}回</div></div>`).join('')}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function startQuiz(subject,scope){showTab('quiz');document.getElementById('quizSetup').classList.remove('hide');document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizSubject').value=subject;document.getElementById('quizScope').value=scope}
-function beginQuiz(){let s=document.getElementById('quizSubject').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;let pool=questions.filter(q=>(s==='すべて'||q.subject===s)&&(scope==='all'||q.wrong>0));if(!pool.length){alert('対象の問題がありません。先に問題を登録してください。');return}pool=pool.sort(()=>Math.random()-.5);quizItems=count==='all'?pool:pool.slice(0,Number(count));quizIndex=0;quizCorrect=0;document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showQuestion()}
+function getQuestionGrade(q){
+ if(q.grade)return String(q.grade).trim();
+ const u=String(q.unit||'');
+ const m=u.match(/(?:小学|小)\s*\d+\s*年?/);
+ return m?m[0].replace(/\s/g,'').replace('小学','小').replace(/年$/,''):'';
+}
+function getQuestionSession(q){
+ if(q.session){const v=String(q.session).trim();const m=v.match(/第?\s*(\d+)\s*回/);return m?'第'+m[1]+'回':v}
+ const m=String(q.unit||'').match(/第?\s*(\d+)\s*回/);
+ return m?'第'+m[1]+'回':'';
+}
+function renderQuizSessionFilters(reset=false){
+ const gradeEl=document.getElementById('quizGrade');if(!gradeEl)return;
+ const currentGrade=gradeEl.value||'all';
+ const grades=[...new Set(questions.map(getQuestionGrade).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja',{numeric:true}));
+ gradeEl.innerHTML='<option value="all">すべての学年</option>'+grades.map(g=>'<option value="'+esc(g)+'">'+esc(g)+'</option>').join('');
+ gradeEl.value=grades.includes(currentGrade)?currentGrade:'all';
+ const grade=gradeEl.value;
+ const sessions=[...new Set(questions.filter(q=>grade==='all'||getQuestionGrade(q)===grade).map(getQuestionSession).filter(Boolean))].sort((a,b)=>Number(a.match(/\d+/)?.[0]||0)-Number(b.match(/\d+/)?.[0]||0));
+ const box=document.getElementById('quizSessions');
+ const previous=new Set([...box.querySelectorAll('input:checked')].map(x=>x.value));
+ box.innerHTML=sessions.map(v=>'<label style="display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#fff"><input type="checkbox" class="quiz-session-check" value="'+esc(v)+'" '+(reset||previous.size===0||previous.has(v)?'checked':'')+'>'+esc(v)+'</label>').join('');
+ document.getElementById('quizSessionHint').textContent=sessions.length?'チェックした回を出題します。すべて選択中なら回による絞り込みはしません。':'この学年には回が登録されていません。';
+}
+function setQuizSessions(checked){document.querySelectorAll('.quiz-session-check').forEach(x=>x.checked=checked)}
+function startQuiz(subject,scope){showTab('quiz');document.getElementById('quizSetup').classList.remove('hide');document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizSubject').value=subject;document.getElementById('quizScope').value=scope;renderQuizSessionFilters(true)}
+function beginQuiz(){
+ const s=document.getElementById('quizSubject').value,grade=document.getElementById('quizGrade').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;
+ const checks=[...document.querySelectorAll('.quiz-session-check')],selected=checks.filter(x=>x.checked).map(x=>x.value),allSessions=checks.length===0||selected.length===checks.length;
+ if(checks.length&&selected.length===0){alert('出題する回を1つ以上選択してください。');return}
+ let pool=questions.filter(q=>(s==='すべて'||q.subject===s)&&(grade==='all'||getQuestionGrade(q)===grade)&&(allSessions||selected.includes(getQuestionSession(q)))&&(scope==='all'||q.wrong>0));
+ if(!pool.length){alert('選択した条件に該当する問題がありません。学年・回・科目・出題範囲を確認してください。');return}
+ pool=pool.sort(()=>Math.random()-.5);quizItems=count==='all'?pool:pool.slice(0,Number(count));quizIndex=0;quizCorrect=0;
+ document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showQuestion();
+}
 function showQuestion(){let q=quizItems[quizIndex];document.getElementById('qCounter').textContent=`${quizIndex+1} / ${quizItems.length}`;document.getElementById('qCategory').textContent=`${q.subject} ・ ${q.unit||'単元未設定'}`;document.getElementById('qProgress').style.width=`${quizIndex/quizItems.length*100}%`;document.getElementById('qText').textContent=q.question;document.getElementById('qAnswer').textContent=q.answer;document.getElementById('qExplanation').textContent=q.explanation?'解説：'+q.explanation:'';document.getElementById('revealBtn').classList.remove('hide');document.getElementById('answerArea').classList.add('hide')}
 function revealAnswer(){document.getElementById('revealBtn').classList.add('hide');document.getElementById('answerArea').classList.remove('hide')}
 function markAnswer(correct){let q=questions.find(x=>x.id===quizItems[quizIndex].id);if(q){q.attempts=(q.attempts||0)+1;if(correct){q.correct=(q.correct||0)+1;q.wrong=Math.max(0,(q.wrong||0)-1);quizCorrect++}else q.wrong=(q.wrong||0)+1;logs.unshift({id:uid(),questionId:q.id,subject:q.subject,correct,date:new Date().toISOString()});logs=logs.slice(0,500)}quizIndex++;persist();if(quizIndex<quizItems.length)showQuestion();else showResult()}
