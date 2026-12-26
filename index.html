@@ -191,7 +191,7 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const firebaseAuth = firebase.auth();
 const firestore = firebase.firestore();
-let cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null,cloudDownloadInProgress=false;
+var cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null,cloudDownloadInProgress=false;
 firebaseAuth.getRedirectResult().then(result => {
   const status=document.getElementById("firebaseAuthStatus");
   if(result && result.user) status.textContent="Googleログイン成功："+(result.user.email||"");
