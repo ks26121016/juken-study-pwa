@@ -191,7 +191,7 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const firebaseAuth = firebase.auth();
 const firestore = firebase.firestore();
-var cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null,cloudDownloadInProgress=false,cloudPushInProgress=false,cloudPushAgain=false;
+var cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null,cloudDownloadInProgress=false,cloudPushInProgress=false,cloudPushAgain=false,cloudRemoteData={questions:new Map(),logs:new Map()};
 firebaseAuth.getRedirectResult().then(result => {
   const status=document.getElementById("firebaseAuthStatus");
   if(result && result.user) status.textContent="Googleログイン成功："+(result.user.email||"");
@@ -263,6 +263,18 @@ function scheduleCloudPush(){
   if(el)el.textContent="自動同期の保存エラー ["+(err.code||"unknown")+"]："+(err.message||"不明なエラー");
  }),500);
 }
+function cloudComparable(value){
+ if(Array.isArray(value))return value.map(cloudComparable);
+ if(value&&typeof value==="object"){
+  const out={};
+  Object.keys(value).filter(k=>k!=="_syncUpdatedAt").sort().forEach(k=>out[k]=cloudComparable(value[k]));
+  return out;
+ }
+ return value;
+}
+function cloudSame(a,b){
+ return JSON.stringify(cloudComparable(a))===JSON.stringify(cloudComparable(b));
+}
 async function pushLocalChangesToCloud(){
  const user=firebaseAuth.currentUser;
  if(!user||!cloudSyncReady||cloudApplying)return;
@@ -271,18 +283,31 @@ async function pushLocalChangesToCloud(){
  const status=document.getElementById("firebaseCloudStatus");
  try{
   const base=firestore.collection("users").doc(user.uid);
-  const all=[...questions.filter(x=>x&&x.id).map(x=>({col:"questions",item:x})),...logs.filter(x=>x).map((x,i)=>({col:"logs",item:{...x,id:String(x.id||("legacy-"+i))}}))];
-  const total=all.length;
+  const all=[
+   ...questions.filter(x=>x&&x.id).map(x=>({col:"questions",item:x})),
+   ...logs.filter(x=>x).map((x,i)=>({col:"logs",item:{...x,id:String(x.id||("legacy-"+i))}}))
+  ];
+  const pending=all.filter(({col,item})=>{
+   const remote=cloudRemoteData[col].get(String(item.id));
+   return !remote||!cloudSame(item,remote);
+  });
+  const total=pending.length;
+  if(total===0){
+   if(status)status.textContent="自動同期完了：変更はありません（問題 "+questions.length+" 問・学習記録 "+logs.length+" 件）";
+   return;
+  }
   let completed=0;
-  if(status)status.textContent="クラウドへの保存を開始… 0/"+total+"件";
-  for(let i=0;i<all.length;i+=10){
-   const part=all.slice(i,i+10);
+  if(status)status.textContent="クラウドへの差分保存を開始… 0/"+total+"件";
+  for(let i=0;i<pending.length;i+=10){
+   const part=pending.slice(i,i+10);
    const batch=firestore.batch();
-   part.forEach(({col,item})=>{
+   const stamped=part.map(({col,item})=>{
+    const data={...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Date.now()};
     const ref=base.collection(col).doc(String(item.id));
-    batch.set(ref,{...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Date.now()},{merge:true});
+    batch.set(ref,data,{merge:true});
+    return {col,id:String(item.id),data};
    });
-   if(status)status.textContent="クラウドへ保存中… "+completed+"/"+total+"件（次の10件を送信中）";
+   if(status)status.textContent="クラウドへ差分保存中… "+completed+"/"+total+"件";
    let timeoutId;
    try{
     await Promise.race([
@@ -290,10 +315,11 @@ async function pushLocalChangesToCloud(){
      new Promise((_,reject)=>{timeoutId=setTimeout(()=>reject(Object.assign(new Error("Firestoreへの応答が30秒以内にありません。通信状態またはFirestore側を確認してください。"),{code:"sync-timeout"})),30000)})
     ]);
    }finally{clearTimeout(timeoutId)}
+   stamped.forEach(({col,id,data})=>cloudRemoteData[col].set(id,data));
    completed+=part.length;
-   if(status)status.textContent="クラウドへ保存済み… "+completed+"/"+total+"件";
+   if(status)status.textContent="クラウドへ差分保存済み… "+completed+"/"+total+"件";
   }
-  if(status)status.textContent="自動同期中。クラウド保存成功：問題 "+questions.length+" 問・学習記録 "+logs.length+" 件";
+  if(status)status.textContent="自動同期完了：変更分 "+total+" 件を保存（問題 "+questions.length+" 問・学習記録 "+logs.length+" 件）";
  }catch(error){
   if(status)status.textContent="自動同期の保存エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
   throw error;
@@ -303,7 +329,7 @@ async function pushLocalChangesToCloud(){
  }
 }
 function startRealtimeCloudSync(user){
- cloudUnsubs.forEach(fn=>fn());cloudUnsubs=[];cloudSyncReady=false;
+ cloudUnsubs.forEach(fn=>fn());cloudUnsubs=[];cloudSyncReady=false;cloudRemoteData={questions:new Map(),logs:new Map()};
  const status=document.getElementById("firebaseCloudStatus");
  if(status)status.textContent="Firestoreへ接続中…";
  const base=firestore.collection("users").doc(user.uid);
@@ -314,7 +340,7 @@ function startRealtimeCloudSync(user){
    cloudApplying=true;
    const local=col==="questions"?questions:logs;
    const map=new Map(local.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
-   snap.docChanges().forEach(change=>{
+   snap.docChanges().forEach(change=>{\n    if(change.type==="removed"){cloudRemoteData[col].delete(change.doc.id);return;}\n    cloudRemoteData[col].set(change.doc.id,change.doc.data());
     const id=change.doc.id;
     if(change.type==="removed")return;
     const remote={...change.doc.data(),id};
