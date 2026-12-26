@@ -71,7 +71,7 @@
 <header class="top"><div class="top-inner"><div class="brand">📚 理社スタディ</div><div class="sub">中学受験の知識を、登録して・解いて・定着させる</div></div></header>
 <section id="firebaseAuthPanel" class="card" style="margin:12px 16px 0;padding:12px 16px">
 <div class="between" style="align-items:center;gap:10px">
-<div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="overflow-wrap:anywhere"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div></div>
+<div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="overflow-wrap:anywhere"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div><div id="firebaseDiagnosticStatus" class="small" role="status" style="margin-top:6px;white-space:pre-wrap;color:#b42318"></div></div>
 <div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseBackupBtn" class="btn hide" type="button">端末データをクラウドへ初回保存</button><button id="firebaseDownloadBtn" class="btn secondary hide" type="button">クラウドの問題・学習記録をこの端末に読み込む</button><button id="firebaseCheckCloudBtn" class="btn secondary hide" type="button">クラウドの登録件数を確認</button></div>
 </div>
 </section>
@@ -592,10 +592,14 @@ async function checkCloudRecordCounts(){
    base.collection("logs").get({source:"server"})
   ]);
   status.textContent="クラウド実件数：問題 "+qSnap.size+" 問・学習記録 "+lSnap.size+" 件（サーバーから取得）";
+  const diagnostic=document.getElementById("firebaseDiagnosticStatus");
+  if(diagnostic)diagnostic.textContent="【件数確認成功】\nクラウド問題："+qSnap.size+" 問\nクラウド学習記録："+lSnap.size+" 件\nFirebase："+firebaseApp.options.projectId+"\nUID末尾："+user.uid.slice(-8);
   alert("接続先の確認\n\nFirebaseプロジェクト："+firebaseApp.options.projectId+"\nユーザーID末尾："+user.uid.slice(-8)+"\n\nクラウドの問題："+qSnap.size+" 問\nクラウドの学習記録："+lSnap.size+" 件\nこの端末の問題："+questions.length+" 問");
  }catch(error){
   console.error("Cloud count check failed:",error);
   status.textContent="件数確認エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
+  const diagnostic=document.getElementById("firebaseDiagnosticStatus");
+  if(diagnostic)diagnostic.textContent="【件数確認エラー】\nコード："+(error.code||"unknown")+"\n詳細："+(error.message||String(error))+"\nFirebase："+(firebaseApp.options.projectId||"不明")+"\nUID末尾："+user.uid.slice(-8);
   alert("クラウド件数の確認に失敗しました。\n\nエラーコード："+(error.code||"unknown")+"\n詳細："+(error.message||String(error))+"\n\nFirebaseプロジェクト："+(firebaseApp.options.projectId||"不明")+"\nユーザーID末尾："+user.uid.slice(-8));
  }finally{
   button.disabled=false;
