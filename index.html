@@ -64,7 +64,26 @@
 </div>
 <div class="row" style="margin:14px 0"><input id="searchQuestions" placeholder="問題・単元を検索" oninput="renderQuestions()" style="flex:1;min-width:150px;padding:10px;border:1px solid #ccd6e1;border-radius:10px"><select id="filterSubject" onchange="renderQuestions()" style="padding:10px;border:1px solid #ccd6e1;border-radius:10px"><option value="すべて">全科目</option><option>理科</option><option>社会</option></select></div>
 <div id="questionList" class="card"><div class="empty">まだ問題がありません。</div></div>
-<div class="section-title">問題データの入出力</div><div class="card"><p class="muted">バックアップや別端末への移行に使えます。JSON形式で問題と学習記録を保存します。</p><div class="row"><button class="btn secondary" onclick="exportData()">データを書き出す</button><label class="btn ghost" for="importFile">データを読み込む</label><input id="importFile" type="file" accept="application/json" class="hide" onchange="importData(event)"></div><div class="muted small" style="margin-top:10px">※読み込みは現在のデータに追加します。</div></div>
+<div class="section-title">問題データの入出力</div>
+<div class="card">
+<p class="muted">JSONは問題と学習記録のバックアップ用、CSVはスプレッドシートから問題を一括登録するために使います。</p>
+<div class="row" style="margin-bottom:12px">
+<button class="btn secondary" onclick="exportData()">JSONバックアップを書き出す</button>
+<label class="btn ghost" for="importFile">JSONバックアップを読み込む</label>
+<input id="importFile" type="file" accept="application/json,.json" class="hide" onchange="importData(event)">
+</div>
+<div style="border-top:1px solid var(--line);padding-top:12px">
+<strong>CSV一括登録</strong>
+<p class="muted small">テンプレートをダウンロードし、Googleスプレッドシートで問題を入力してCSV形式で保存してください。</p>
+<div class="row">
+<button class="btn secondary" onclick="downloadCsvTemplate()">CSVテンプレート</button>
+<label class="btn" for="csvFile">CSVから問題を登録</label>
+<input id="csvFile" type="file" accept=".csv,text/csv" class="hide" onchange="importCsv(event)">
+</div>
+<div id="csvStatus" class="muted small" role="status" aria-live="polite" style="margin-top:10px">CSVの列：subject, unit, question, answer, explanation</div>
+</div>
+<div class="muted small" style="margin-top:12px">※読み込みは既存データに追加します。同じ科目・単元・問題・答えの組み合わせは重複登録しません。</div>
+</div>
 </section>
 <section id="stats" class="panel">
 <h1 style="font-size:22px;margin:0">学習記録</h1><div class="muted">これまでの演習結果です。</div>
@@ -98,6 +117,27 @@ function showResult(){document.getElementById('quizArea').classList.add('hide');
 function renderStats(){let total=logs.length,correct=logs.filter(x=>x.correct).length;document.getElementById('attempts').textContent=total;document.getElementById('accuracy').textContent=total?Math.round(correct/total*100)+'%':'—';let by=['理科','社会'].map(s=>{let a=logs.filter(x=>x.subject===s),c=a.filter(x=>x.correct).length;return `<div class="list-item"><div class="between"><strong>${s}</strong><strong>${a.length?Math.round(c/a.length*100)+'%':'—'}</strong></div><div class="progress"><span style="width:${a.length?c/a.length*100:0}%"></span></div><div class="muted small">${a.length}回解答・${c}問正解</div></div>`}).join('');document.getElementById('subjectStats').innerHTML=by;let recent=logs.slice(0,10);document.getElementById('recentStats').innerHTML=recent.length?recent.map(x=>`<div class="list-item between"><span>${esc(x.subject)}：${esc((questions.find(q=>q.id===x.questionId)||{}).question||'削除済みの問題')}</span><span class="${x.correct?'success':'error'}">${x.correct?'正解':'不正解'}</span></div>`).join(''):'<div class="empty">まだ学習記録がありません。</div>'}
 function exportData(){let blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),questions,logs},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='risha-study-backup.json';a.click();URL.revokeObjectURL(a.href)}
 function importData(e){let file=e.target.files[0];if(!file)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!Array.isArray(d.questions))throw Error();let ids=new Set(questions.map(q=>q.id));let added=d.questions.filter(q=>q.question&&q.answer&&!ids.has(q.id)).map(q=>({...q,id:q.id||uid()}));questions=[...added,...questions];if(Array.isArray(d.logs))logs=[...d.logs,...logs].slice(0,500);persist();renderQuestions();alert(`${added.length}問を追加しました。`)}catch{alert('ファイル形式を確認してください。')}e.target.value=''};r.readAsText(file)}
+function downloadCsvTemplate(){
+ const sample='subject,unit,question,answer,explanation\r\n理科,小4・第17回・水溶液,水に溶けたとき電流を通す物質を何という？,電解質,水溶液中で電流を通す性質を持つ物質。\r\n社会,小4・第18回・農業,日本で米の生産量が多い県の例は？,新潟県,新潟県は米の産地として知られる。';
+ const blob=new Blob(['\uFEFF'+sample],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='risha-study-template.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function parseCsv(text){
+ text=text.replace(/^\uFEFF/,'');const rows=[];let row=[],field='',quoted=false;
+ for(let i=0;i<text.length;i++){const c=text[i],next=text[i+1];if(quoted){if(c==='"'&&next==='"'){field+='"';i++}else if(c==='"'){quoted=false}else{field+=c}}else{if(c==='"'&&field===''){quoted=true}else if(c===','){row.push(field);field=''}else if(c==='\n'){row.push(field);rows.push(row);row=[];field=''}else if(c==='\r'){if(next==='\n')i++;row.push(field);rows.push(row);row=[];field=''}else{field+=c}}}
+ if(quoted)throw new Error('CSVの引用符が閉じられていません。');if(field.length||row.length){row.push(field);rows.push(row)}return rows;
+}
+function importCsv(e){
+ const file=e.target.files[0];if(!file)return;const status=document.getElementById('csvStatus');status.textContent='CSVを読み込んでいます…';
+ const reader=new FileReader();reader.onload=()=>{try{
+  const rows=parseCsv(String(reader.result||''));if(rows.length<2)throw new Error('見出し行とデータ行を含むCSVを選んでください。');
+  const headers=rows.shift().map(x=>x.trim().toLowerCase());const required=['subject','unit','question','answer','explanation'];const indexes={};required.forEach(k=>indexes[k]=headers.indexOf(k));
+  if(indexes.subject<0||indexes.question<0||indexes.answer<0)throw new Error('列名に subject、question、answer が必要です。テンプレートを使ってください。');
+  const existing=new Set(questions.map(q=>[q.subject,q.unit,q.question,q.answer].map(x=>String(x||'').trim()).join('\u241f')));let added=0,duplicates=0,invalid=0;
+  rows.forEach(cols=>{if(cols.every(v=>!String(v||'').trim()))return;const get=k=>indexes[k]>=0?String(cols[indexes[k]]??'').trim():'';const subject=get('subject');const question=get('question');const answer=get('answer');const unit=get('unit');const explanation=get('explanation');if(!['理科','社会'].includes(subject)||!question||!answer){invalid++;return}const key=[subject,unit,question,answer].join('\u241f');if(existing.has(key)){duplicates++;return}existing.add(key);questions.unshift({id:uid(),subject,unit,question,answer,explanation,wrong:0,attempts:0,correct:0});added++});
+  if(added){persist();renderQuestions()}status.textContent=`登録完了：${added}問追加・${duplicates}問重複スキップ・${invalid}行読み込み対象外。`;alert(status.textContent);
+ }catch(err){status.textContent='読み込みエラー：'+err.message;alert(status.textContent)}e.target.value=''};reader.onerror=()=>{status.textContent='ファイルを読み込めませんでした。'};reader.readAsText(file,'UTF-8');
+}
+
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 renderHome();renderQuestions();renderStats();
 </script>
