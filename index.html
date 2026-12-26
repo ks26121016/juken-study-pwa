@@ -52,23 +52,18 @@
  .between{gap:7px}
 }
 
-/* Firebase sync panel: keep status text readable on narrow screens */
-#firebaseAuthPanel{min-width:0;overflow:hidden}
-#firebaseAuthPanel>.between{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:12px}
-#firebaseAuthPanel>.between>div:first-child{flex:1 1 220px;min-width:0;width:100%}
+/* Firebase panel: robust in narrow split-screen / desktop-mode panes */
+#firebaseAuthPanel{display:block;min-width:0;width:auto;max-width:100%;overflow:hidden}
+#firebaseAuthPanel>.between{display:flex;flex-direction:column;align-items:stretch;gap:12px;min-width:0;width:100%}
+#firebaseAuthPanel>.between>div:first-child{display:block;flex:0 1 auto;width:100%;min-width:0;max-width:100%}
 #firebaseAuthPanel #firebaseAuthStatus,
 #firebaseAuthPanel #firebaseUserEmail,
-#firebaseAuthPanel #firebaseCloudStatus{display:block;width:100%;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.5}
-#firebaseAuthPanel>.between>.row{display:flex;flex:1 1 100%;width:100%;min-width:0;flex-wrap:wrap;justify-content:flex-start}
-#firebaseAuthPanel button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#firebaseAuthPanel #firebaseCloudStatus{display:block;width:100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.5}
+#firebaseAuthPanel>.between>.row{display:flex;flex:0 1 auto;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;width:100%;min-width:0}
+#firebaseAuthPanel button{display:block;width:100%;max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:600px){
  #firebaseAuthPanel{margin:10px 10px 0!important;padding:12px!important}
- #firebaseAuthPanel>.between{display:flex;flex-direction:column;align-items:stretch;gap:10px}
- #firebaseAuthPanel>.between>div:first-child{width:100%;flex:1 1 auto}
- #firebaseAuthPanel>.between>.row{width:100%;display:flex;flex-direction:column;align-items:stretch;gap:8px}
- #firebaseAuthPanel button{width:100%;min-height:44px}
 }
-
 </style>
 </head>
 <body>
