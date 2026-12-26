@@ -72,7 +72,7 @@
 <section id="firebaseAuthPanel" class="card" style="margin:12px 16px 0;padding:12px 16px">
 <div class="between" style="align-items:center;gap:10px">
 <div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="overflow-wrap:anywhere"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div><div id="firebaseDiagnosticStatus" class="small" role="status" style="display:none;margin-top:8px;padding:10px;border:2px solid #b42318;border-radius:8px;background:#fff4f2;color:#8a1c13;white-space:pre-wrap;font-weight:600"></div></div>
-<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseBackupBtn" class="btn hide" type="button">端末データをクラウドへ初回保存</button><button id="firebaseDownloadBtn" class="btn secondary hide" type="button">クラウドの問題・学習記録をこの端末に読み込む</button><button id="firebaseCheckCloudBtn" class="btn secondary hide" type="button">クラウドの登録件数を確認</button><button id="firebaseDeltaSyncBtn" class="btn secondary hide" type="button" disabled>未同期の問題3問を送信（準備中）</button></div>
+<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseBackupBtn" class="btn hide" type="button">端末データをクラウドへ初回保存</button><button id="firebaseDownloadBtn" class="btn secondary hide" type="button">クラウドの問題・学習記録をこの端末に読み込む</button><button id="firebaseCheckCloudBtn" class="btn secondary hide" type="button">クラウドの登録件数を確認</button><button id="firebaseDeltaSyncBtn" class="btn secondary hide" type="button" disabled>未同期の問題3問を送信（準備中）</button><button id="firebaseFetchMissingBtn" class="btn secondary hide" type="button">クラウドから不足3問を取得</button></div>
 </div>
 </section>
 
@@ -235,6 +235,7 @@ firebaseAuth.onAuthStateChanged(user => {
     document.getElementById("firebaseDownloadBtn").classList.remove("hide");
     document.getElementById("firebaseCheckCloudBtn").classList.remove("hide");
     document.getElementById("firebaseDeltaSyncBtn").classList.remove("hide");
+    document.getElementById("firebaseFetchMissingBtn").classList.remove("hide");
     startRealtimeCloudSync(user);
   } else {
     status.textContent="未ログイン。ログインするとクラウド同期を利用できます。";
@@ -245,6 +246,7 @@ firebaseAuth.onAuthStateChanged(user => {
     document.getElementById("firebaseDownloadBtn").classList.add("hide");
     document.getElementById("firebaseCheckCloudBtn").classList.add("hide");
     document.getElementById("firebaseDeltaSyncBtn").classList.add("hide");
+    document.getElementById("firebaseFetchMissingBtn").classList.add("hide");
   }
 });
 </script>
@@ -418,6 +420,43 @@ async function sendQueuedQuestionUpserts(){
  }
 }
 document.getElementById("firebaseDeltaSyncBtn").addEventListener("click",sendQueuedQuestionUpserts);
+const KNOWN_MISSING_QUESTION_IDS=["my4xrqhy3tzmy","my4xrqhy4gx43","my4xrqhycfju8"];
+async function fetchKnownMissingQuestions(){
+ const status=document.getElementById("firebaseCloudStatus");
+ const user=firebaseAuth.currentUser;
+ if(!user){if(status)status.textContent="Googleログインが必要です。";return}
+ const button=document.getElementById("firebaseFetchMissingBtn");
+ const localIds=new Set(questions.filter(q=>q&&q.id).map(q=>String(q.id)));
+ const targets=KNOWN_MISSING_QUESTION_IDS.filter(id=>!localIds.has(id));
+ if(!targets.length){if(status)status.textContent="この端末には対象の3問がすべて登録済みです。";return}
+ if(!confirm("クラウドから不足している問題 "+targets.length+" 問だけを取得します。既存の問題・学習記録は変更しません。続けますか？"))return;
+ button.disabled=true;
+ try{
+  const base=firestore.collection("users").doc(user.uid);
+  const fetched=[];
+  for(const id of targets){
+   const snap=await base.collection("questions").doc(id).get({source:"server"});
+   if(!snap.exists)throw new Error("クラウドに問題ID "+id+" が見つかりません。PCからの送信状態を確認してください。");
+   fetched.push({...snap.data(),id:snap.id});
+  }
+  const currentIds=new Set(questions.filter(q=>q&&q.id).map(q=>String(q.id)));
+  const added=fetched.filter(q=>!currentIds.has(String(q.id)));
+  questions=[...added,...questions];
+  localStorage.setItem(KEY,JSON.stringify(questions));
+  syncBaseline.questions=syncItemMap(questions);
+  renderQuestions();renderHome();renderStats();
+  if(status)status.textContent="取得完了："+added.length+" 問を追加。学習記録・既存問題は変更していません。";
+  alert("不足していた問題 "+added.length+" 問を取得しました。\nこの端末の問題数："+questions.length+" 問");
+ }catch(error){
+  console.error("Fetch missing questions failed:",error);
+  if(status)status.textContent="取得エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明")+"。端末内データは保持されています。";
+  alert("取得に失敗しました。端末内データは変更していません。\n"+(error.message||error));
+ }finally{
+  button.disabled=false;
+ }
+}
+document.getElementById("firebaseFetchMissingBtn").addEventListener("click",fetchKnownMissingQuestions);
+
 function refreshDeltaSyncButton(){
  const button=document.getElementById("firebaseDeltaSyncBtn");
  if(!button)return;
