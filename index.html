@@ -342,7 +342,7 @@ function startRealtimeCloudSync(user){
    const map=new Map(local.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
    snap.docChanges().forEach(change=>{
     if(change.type==="removed"){cloudRemoteData[col].delete(change.doc.id);return;}
-    cloudRemoteData[col].set(change.doc.id,change.doc.data());
+    cloudRemoteData[col].set(change.doc.id,{...change.doc.data(),id:change.doc.id});
     const id=change.doc.id;
     if(change.type==="removed")return;
     const remote={...change.doc.data(),id};
