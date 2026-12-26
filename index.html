@@ -108,7 +108,7 @@ let questions=load(KEY,[]), logs=load(LOG,[]), quizItems=[], quizIndex=0, quizCo
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}}
 function persist(){localStorage.setItem(KEY,JSON.stringify(questions));localStorage.setItem(LOG,JSON.stringify(logs));renderHome();renderStats()}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
-function showTab(id){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='manage')renderQuestions();if(id==='stats')renderStats();window.scrollTo({top:0,behavior:'smooth'})}
+function showTab(id){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='manage')renderQuestions();if(id==='stats')renderStats();if(id==='quiz')renderQuizSessionFilters(true);window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 function renderHome(){document.getElementById('statTotal').textContent=questions.length;document.getElementById('statScience').textContent=questions.filter(q=>q.subject==='理科').length;document.getElementById('statSocial').textContent=questions.filter(q=>q.subject==='社会').length;document.getElementById('statReview').textContent=questions.filter(q=>q.wrong>0).length}
 function newQuestion(){document.getElementById('editor').classList.remove('hide');document.getElementById('editorTitle').textContent='問題を追加';['editId','fUnit','fQuestion','fAnswer','fExplanation'].forEach(id=>document.getElementById(id).value='');document.getElementById('fSubject').value='理科';document.getElementById('editor').scrollIntoView({behavior:'smooth'})}
@@ -118,15 +118,18 @@ function editQuestion(id){let q=questions.find(x=>x.id===id);if(!q)return;docume
 function deleteQuestion(id){if(confirm('この問題を削除しますか？')){questions=questions.filter(q=>q.id!==id);persist();renderQuestions()}}
 function renderQuestions(){let s=document.getElementById('searchQuestions').value.toLowerCase(),f=document.getElementById('filterSubject').value;let arr=questions.filter(q=>(f==='すべて'||q.subject===f)&&(`${q.question} ${q.unit} ${q.answer}`).toLowerCase().includes(s));let el=document.getElementById('questionList');if(!arr.length){el.innerHTML='<div class="empty">該当する問題がありません。</div>';return}el.innerHTML=arr.map(q=>`<div class="list-item"><div class="between"><div class="row"><span class="pill ${q.subject==='理科'?'science':'social'}">${esc(q.subject)}</span><span class="muted small">${esc(q.unit||'単元未設定')}</span></div><div class="row"><button class="btn ghost small" onclick="editQuestion('${q.id}')">編集</button><button class="btn danger small" onclick="deleteQuestion('${q.id}')">削除</button></div></div><div style="font-weight:700;margin:8px 0">${esc(q.question)}</div><div class="muted small">正解 ${q.correct} / 解答 ${q.attempts} ・復習 ${q.wrong}回</div></div>`).join('')}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function normalizeQuizDigits(value){return String(value??'').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).trim()}
 function getQuestionGrade(q){
- if(q.grade)return String(q.grade).trim();
- const u=String(q.unit||'');
- const m=u.match(/(?:小学|小)\s*\d+\s*年?/);
- return m?m[0].replace(/\s/g,'').replace('小学','小').replace(/年$/,''):'';
+ const raw=normalizeQuizDigits(q.grade||q.unit||'');
+ const m=raw.match(/(?:小学|小)\s*(\d+)\s*年?/);
+ if(m)return '小'+m[1];
+ const short=raw.match(/(?:^|[・\s])(\d+)\s*年(?:生)?(?:$|[・\s])/);
+ if(short)return '小'+short[1];
+ return '';
 }
 function getQuestionSession(q){
- if(q.session){const v=String(q.session).trim();const m=v.match(/第?\s*(\d+)\s*回/);return m?'第'+m[1]+'回':v}
- const m=String(q.unit||'').match(/第?\s*(\d+)\s*回/);
+ const raw=normalizeQuizDigits(q.session||q.unit||'');
+ const m=raw.match(/第?\s*(\d+)\s*回/);
  return m?'第'+m[1]+'回':'';
 }
 function renderQuizSessionFilters(reset=false){
