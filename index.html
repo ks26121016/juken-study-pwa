@@ -56,6 +56,13 @@
 <body>
 <div class="app">
 <header class="top"><div class="top-inner"><div class="brand">📚 理社スタディ</div><div class="sub">中学受験の知識を、登録して・解いて・定着させる</div></div></header>
+<section id="firebaseAuthPanel" class="card" style="margin:12px 16px 0;padding:12px 16px">
+<div class="between" style="align-items:center;gap:10px">
+<div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="overflow-wrap:anywhere"></div></div>
+<div class="row" style="flex-shrink:0"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button></div>
+</div>
+</section>
+
 <nav class="tabs" aria-label="メインメニュー">
 <button class="tab active" data-tab="home">ホーム</button><button class="tab" data-tab="quiz">問題演習</button><button class="tab" data-tab="manage">問題管理</button><button class="tab" data-tab="stats">学習記録</button>
 </nav>
@@ -155,6 +162,58 @@
 <div class="section-title">学習履歴（日付・時刻）</div><div class="card" id="recentStats"><div class="empty">まだ学習記録がありません。</div></div>
 </section>
 </main></div>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyBVgvdYax4oIlkGwd5O509fc5scSHP7tfw",
+  authDomain: "juken-study-pwa.firebaseapp.com",
+  projectId: "juken-study-pwa",
+  storageBucket: "juken-study-pwa.firebasestorage.app",
+  messagingSenderId: "774504717532",
+  appId: "1:774504717532:web:517720cbf5260970a5e819",
+  measurementId: "G-E4E2YHYKV3"
+};
+firebase.initializeApp(firebaseConfig);
+const firebaseAuth = firebase.auth();
+const firestore = firebase.firestore();
+firebaseAuth.getRedirectResult().catch(error => {
+  console.error("Firebase login redirect error:", error);
+  const status=document.getElementById("firebaseAuthStatus");
+  if(status) status.textContent="ログインエラー："+(error.message||error.code);
+});
+document.getElementById("firebaseSignInBtn").addEventListener("click", async () => {
+  try {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    await firebaseAuth.signInWithRedirect(provider);
+  } catch(error) {
+    console.error(error);
+    document.getElementById("firebaseAuthStatus").textContent="ログインを開始できません："+(error.message||error.code);
+  }
+});
+document.getElementById("firebaseSignOutBtn").addEventListener("click", async () => {
+  try { await firebaseAuth.signOut(); }
+  catch(error) { document.getElementById("firebaseAuthStatus").textContent="ログアウトできません："+(error.message||error.code); }
+});
+firebaseAuth.onAuthStateChanged(user => {
+  const status=document.getElementById("firebaseAuthStatus");
+  const email=document.getElementById("firebaseUserEmail");
+  const login=document.getElementById("firebaseSignInBtn");
+  const logout=document.getElementById("firebaseSignOutBtn");
+  if(user) {
+    status.textContent="Googleログイン済み。クラウド同期の準備ができました。";
+    email.textContent=user.email||"";
+    login.classList.add("hide");
+    logout.classList.remove("hide");
+  } else {
+    status.textContent="未ログイン。ログインするとクラウド同期を利用できます。";
+    email.textContent="";
+    login.classList.remove("hide");
+    logout.classList.add("hide");
+  }
+});
+</script>
 <script>
 const KEY='jukenStudy.questions.v1', LOG='jukenStudy.logs.v1';
 let questions=load(KEY,[]), logs=load(LOG,[]), quizItems=[], quizIndex=0, quizCorrect=0;
