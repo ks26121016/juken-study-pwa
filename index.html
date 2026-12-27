@@ -998,10 +998,10 @@ function downloadCsvTemplate(){
 }
 function csvCell(value){
  const v=String(value??'');
- return /[",\\r\\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+ return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
 }
 function downloadCsvRows(rows,filename){
- const csv='\\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\\r\\n')+'\\r\\n';
+ const csv='\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
  const url=URL.createObjectURL(blob),a=document.createElement('a');
  a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
