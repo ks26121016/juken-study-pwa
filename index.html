@@ -262,7 +262,19 @@ firebaseAuth.onAuthStateChanged(user => {
 </script>
 <script>
 const KEY='jukenStudy.questions.v1', LOG='jukenStudy.logs.v1';
-let questions=load(KEY,[]), logs=load(LOG,[]).map(x=>x&&x.id?x:{...x,id:'legacy-log-'+uid()}), quizItems=[], quizIndex=0, quizCorrect=0;
+function normalizeLearningLog(item,index){
+ const x=item&&typeof item==="object"?{...item}:{};
+ const parsed=Date.parse(x.date||"");
+ const createdAt=Number(x.createdAt)||Number(x.timestamp)||(Number.isFinite(parsed)?parsed:Date.now());
+ if(!x.date)x.date=new Date(createdAt).toISOString();
+ x.createdAt=createdAt;
+ if(!x.id){
+  const stableQuestion=String(x.questionId||"unknown").replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,80);
+  x.id="legacy-log-"+createdAt+"-"+stableQuestion+"-"+(x.correct?"1":"0")+"-"+index;
+ }
+ return x;
+}
+let questions=load(KEY,[]), logs=load(LOG,[]).map(normalizeLearningLog), quizItems=[], quizIndex=0, quizCorrect=0;
 const SYNC_QUEUE_KEY="jukenStudy.syncQueue.v2";
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}}
 function syncItemMap(items){const m=new Map();(items||[]).forEach(x=>{if(x&&x.id)m.set(String(x.id),JSON.stringify(x))});return m}
@@ -466,7 +478,7 @@ async function syncQuestionDifferencesBothWays(){
  const button=document.getElementById("firebaseQuestionDiffSyncBtn");
  const user=firebaseAuth.currentUser;
  if(!user){if(status)status.textContent="Googleログインが必要です。";return}
- if(!confirm("問題・画像と学習ログを双方向で同期します。学習ログは追記型で、同じ記録はIDで重複を防ぎます。問題の削除履歴も他端末に反映します。続けますか？"))return;
+ if(!confirm("問題・画像と学習ログを双方向で同期します。学習ログには日時を付け、IDが重複しない記録はすべて相互に追加します。同じIDは重複として扱い、ログは競合判定しません。問題の削除履歴も他端末に反映します。続けますか？"))return;
  button.disabled=true;
  try{
   const ref=firestore.collection("users").doc(user.uid).collection("questions");
@@ -556,36 +568,33 @@ async function syncQuestionDifferencesBothWays(){
   saveSyncQueue(latest);
   renderQuestions();renderHome();renderStats();
 
-  // Learning logs are append-only records in their own Firestore subcollection.
-  // Upload local-only records and import cloud-only records; never duplicate matching IDs.
-  let logsUploaded=0,logsDownloaded=0,logConflicts=0;
+  // Immutable learning events: merge the union by ID, never compare content as conflicts.
+  let logsUploaded=0,logsDownloaded=0,logsDuplicates=0;
   const logRef=firestore.collection("users").doc(user.uid).collection("logs");
-  if(status)status.textContent="学習ログを双方向同期しています…";
+  if(status)status.textContent="日時付き学習ログを双方向同期しています…";
   const logSnap=await logRef.get({source:"server"});
-  const remoteLogs=new Map(logSnap.docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
-  const localLogs=new Map(logs.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
+  const remoteLogs=new Map(logSnap.docs.map(d=>[String(d.id),normalizeLearningLog({...d.data(),id:String(d.id)},0)]));
+  const localLogs=new Map(logs.map((item,index)=>[String(item.id),normalizeLearningLog(item,index)]));
   for(const [id,item] of localLogs){
-   const cloud=remoteLogs.get(id);
-   if(!cloud){
-    await logRef.doc(id).set({...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Date.now()});
+   if(!remoteLogs.has(id)){
+    const data={...JSON.parse(JSON.stringify(item)),createdAt:Number(item.createdAt)||Date.parse(item.date)||Date.now(),_syncUpdatedAt:Date.now()};
+    await logRef.doc(id).set(data);
+    remoteLogs.set(id,data);
     logsUploaded++;
-   }else if(!cloudSame(item,cloud)){
-    // A log is an immutable answer event. Keep both sides untouched if the same ID differs.
-    logConflicts++;
-   }
+   }else logsDuplicates++;
   }
-  const localLogIds=new Set(localLogs.keys());
-  const cloudOnlyLogs=[...remoteLogs.entries()].filter(([id,item])=>!localLogIds.has(id)&&item&&!item._deleted);
-  if(cloudOnlyLogs.length){
-   logs=[...cloudOnlyLogs.map(([id,item])=>({...item,id})),...logs];
-   logsDownloaded=cloudOnlyLogs.length;
-   localStorage.setItem(LOG,JSON.stringify(logs));
-   syncBaseline.logs=syncItemMap(logs);
-   const latestLogQueue=loadSyncQueue();
-   latestLogQueue.logs.upsert=[];
-   saveSyncQueue(latestLogQueue);
-   renderStats();
+  const mergedLogs=new Map(localLogs);
+  for(const [id,item] of remoteLogs){
+   if(!mergedLogs.has(id)){mergedLogs.set(id,normalizeLearningLog(item,0));logsDownloaded++}
   }
+  logs=[...mergedLogs.values()].sort((a,b)=>(Number(b.createdAt)||Date.parse(b.date)||0)-(Number(a.createdAt)||Date.parse(a.date)||0));
+  localStorage.setItem(LOG,JSON.stringify(logs));
+  syncBaseline.logs=syncItemMap(logs);
+  const latestLogQueue=loadSyncQueue();
+  latestLogQueue.logs.upsert=[];
+  latestLogQueue.logs.deleted=[];
+  saveSyncQueue(latestLogQueue);
+  renderStats();
   let imagesUploaded=0,imagesFailed=0,imagesSkipped=0;
   for(const question of questions){
    try{
@@ -600,8 +609,8 @@ async function syncQuestionDifferencesBothWays(){
     }
    }catch(imageError){imagesFailed++;console.warn("Question image cloud upload failed:",question.id,imageError)}
   }
-  if(status)status.textContent="同期完了：問題の送信 "+pushed+"件／更新 "+updated+"件／取得 "+pulled+"件。学習ログ：送信 "+logsUploaded+"件／取得 "+logsDownloaded+"件／同一IDの差異 "+logConflicts+"件。問題の削除反映 "+(deletedRemote+deletedLocal)+"件／問題競合 "+conflicts+"件。";
-  alert("双方向同期が完了しました。\n問題：送信 "+pushed+"件／更新 "+updated+"件／取得 "+pulled+"件\n学習ログ：送信 "+logsUploaded+"件／取得 "+logsDownloaded+"件／同一IDの差異 "+logConflicts+"件\n問題の削除反映：クラウド "+deletedRemote+"件／端末 "+deletedLocal+"件\n問題の競合保留："+conflicts+"件\n画像：新規保存 "+imagesUploaded+"枚／既存スキップ "+imagesSkipped+"枚"+(imagesFailed?"\n画像保存失敗："+imagesFailed+"枚":""));
+  if(status)status.textContent="同期完了：問題の送信 "+pushed+"件／更新 "+updated+"件／取得 "+pulled+"件。学習ログ：送信 "+logsUploaded+"件／取得 "+logsDownloaded+"件／重複 "+logsDuplicates+"件（競合判定なし）。問題の削除反映 "+(deletedRemote+deletedLocal)+"件／問題競合 "+conflicts+"件。";
+  alert("双方向同期が完了しました。\n問題：送信 "+pushed+"件／更新 "+updated+"件／取得 "+pulled+"件\n学習ログ：送信 "+logsUploaded+"件／取得 "+logsDownloaded+"件／重複 "+logsDuplicates+"件（競合判定なし）\n問題の削除反映：クラウド "+deletedRemote+"件／端末 "+deletedLocal+"件\n問題の競合保留："+conflicts+"件\n画像：新規保存 "+imagesUploaded+"枚／既存スキップ "+imagesSkipped+"枚"+(imagesFailed?"\n画像保存失敗："+imagesFailed+"枚":""));
  }catch(error){
   console.error("Bidirectional question sync failed:",error);
   if(status)status.textContent="同期エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明")+"。端末内データは保持しています。";
@@ -853,7 +862,7 @@ let selectedChoice='',selectedChoices=[];function showQuestion(){let q=quizItems
 function checkWordAnswer(){let typed=document.getElementById('wordResponse').value.trim(),q=quizItems[quizIndex];if(answeredCurrent)return;if(!typed){alert('答えを入力してください。');return}let ok=typed.replace(/\s+/g,'')===String(q.answer).trim().replace(/\s+/g,'');markAnswer(ok)}
 function checkChoiceAnswer(){if(answeredCurrent)return;let q=quizItems[quizIndex],type=q.questionType||'word';if(type==='multi_choice'&&!selectedChoices.length)return;if(type==='choice'&&!selectedChoice)return;let correct=q.answer.split('|').map(x=>x.trim()),ok=type==='multi_choice'?selectedChoices.length===correct.length&&selectedChoices.every(x=>correct.includes(x)):selectedChoice===q.answer;markAnswer(ok)}
 function revealAnswer(){document.getElementById('revealBtn').classList.add('hide');document.getElementById('feedbackPanel').classList.remove('hide')}
-let answeredCurrent=false;function markAnswer(correct){if(answeredCurrent)return;answeredCurrent=true;let q=questions.find(x=>x.id===quizItems[quizIndex].id);if(q){q.attempts=(q.attempts||0)+1;if(correct){q.correct=(q.correct||0)+1;q.wrong=Math.max(0,(q.wrong||0)-1);quizCorrect++}else q.wrong=(q.wrong||0)+1;logs.unshift({id:uid(),questionId:q.id,subject:q.subject,correct,date:new Date().toISOString()})}document.getElementById('wordResponse').disabled=true;document.querySelectorAll('#choiceOptions input').forEach(el=>el.disabled=true);document.querySelectorAll('#wordAnswerArea button,#choiceAnswerArea button').forEach(el=>el.disabled=true);document.getElementById('feedbackResult').textContent=correct?'正解！':'不正解';document.getElementById('feedbackResult').className=correct?'success':'error';document.getElementById('feedbackPanel').classList.remove('hide');document.getElementById('nextQuestionBtn').classList.remove('hide');persist()}function nextQuestion(){quizIndex++;if(quizIndex<quizItems.length){showQuestion()}else{showResult()}}
+let answeredCurrent=false;function markAnswer(correct){if(answeredCurrent)return;answeredCurrent=true;let q=questions.find(x=>x.id===quizItems[quizIndex].id);if(q){q.attempts=(q.attempts||0)+1;if(correct){q.correct=(q.correct||0)+1;q.wrong=Math.max(0,(q.wrong||0)-1);quizCorrect++}else q.wrong=(q.wrong||0)+1;const answeredAt=Date.now();logs.unshift({id:uid(),questionId:q.id,subject:q.subject,correct,date:new Date(answeredAt).toISOString(),createdAt:answeredAt})}document.getElementById('wordResponse').disabled=true;document.querySelectorAll('#choiceOptions input').forEach(el=>el.disabled=true);document.querySelectorAll('#wordAnswerArea button,#choiceAnswerArea button').forEach(el=>el.disabled=true);document.getElementById('feedbackResult').textContent=correct?'正解！':'不正解';document.getElementById('feedbackResult').className=correct?'success':'error';document.getElementById('feedbackPanel').classList.remove('hide');document.getElementById('nextQuestionBtn').classList.remove('hide');persist()}function nextQuestion(){quizIndex++;if(quizIndex<quizItems.length){showQuestion()}else{showResult()}}
 function finishQuizEarly(){const attempted=quizIndex+(answeredCurrent?1:0);if(!confirm('ここで演習を終了しますか？\n回答済みの問題の学習記録は保存されています。未回答の問題は採点されません。'))return;showResult(true,attempted)}
 function showResult(early=false,attempted=quizItems.length){document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.remove('hide');const total=early?attempted:quizItems.length;document.getElementById('resultScore').textContent=`${quizCorrect} / ${total}`;const rate=total?Math.round(quizCorrect/total*100):0;document.getElementById('resultText').textContent=early?`途中終了：${total} / ${quizItems.length}問に回答。正答率 ${rate}%。未回答の問題は採点・記録されていません。`:`正答率 ${rate}%。間違えた問題は復習メニューから解き直せます。`}
 function addDemoLogs(){
