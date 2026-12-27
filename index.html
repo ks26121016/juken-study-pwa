@@ -183,7 +183,7 @@
 </section>
 <section id="stats" class="panel">
 <h1 style="font-size:22px;margin:0">学習記録</h1><div class="muted">期間を選んで学習成果の推移を確認できます。</div>
-<div class="card" style="margin-top:12px"><strong>グラフ表示テスト</strong><div class="muted small" style="margin:6px 0">過去30日分の仮ログを追加できます。実際の学習記録とは区別して保存し、あとからまとめて削除できます。</div><div class="row"><button class="btn secondary" onclick="addDemoLogs()">仮ログを30日分追加</button><button class="btn ghost" onclick="removeDemoLogs()">仮ログを削除</button></div><div class="muted small" id="demoLogStatus" style="margin-top:6px"></div></div><div class="card" style="margin-top:14px"><div class="field"><label>集計期間</label><select id="statsPeriod" onchange="renderStats()"><option value="7">直近7日</option><option value="30" selected>直近30日</option><option value="90">直近90日</option><option value="all">全期間</option><option value="custom">日付を指定</option></select></div><div id="customStatsDates" class="row hide"><div class="field"><label>開始日</label><input type="date" id="statsStart" onchange="renderStats()"></div><div class="field"><label>終了日</label><input type="date" id="statsEnd" onchange="renderStats()"></div></div></div>
+<div class="card" style="margin-top:14px"><div class="field"><label>集計期間</label><select id="statsPeriod" onchange="renderStats()"><option value="7">直近7日</option><option value="30" selected>直近30日</option><option value="90">直近90日</option><option value="all">全期間</option><option value="custom">日付を指定</option></select></div><div id="customStatsDates" class="row hide"><div class="field"><label>開始日</label><input type="date" id="statsStart" onchange="renderStats()"></div><div class="field"><label>終了日</label><input type="date" id="statsEnd" onchange="renderStats()"></div></div></div>
 <div class="grid" style="margin-top:14px"><div class="card"><div class="muted">解答数</div><div class="stat" id="attempts">0</div></div><div class="card"><div class="muted">正答率</div><div class="stat" id="accuracy">—</div></div></div>
 <div class="section-title">科目別の状況</div><div class="card" id="subjectStats"></div>
 <div class="section-title">日別正答率の推移</div><div class="card"><div class="muted small">理科・社会の正答率（%）</div><div id="accuracyChart"></div></div>
@@ -274,7 +274,9 @@ function normalizeLearningLog(item,index){
  }
  return x;
 }
-let questions=load(KEY,[]), logs=load(LOG,[]).map(normalizeLearningLog), quizItems=[], quizIndex=0, quizCorrect=0;
+let questions=load(KEY,[]), logs=load(LOG,[]).map(normalizeLearningLog).filter(x=>!x.testData&&!String(x.id||"").startsWith("demo-")), quizItems=[], quizIndex=0, quizCorrect=0;
+// テスト用ログは起動時に端末内データから除外し、実学習ログだけを保持する。
+localStorage.setItem(LOG,JSON.stringify(logs));
 const SYNC_QUEUE_KEY="jukenStudy.syncQueue.v2";
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}}
 function syncItemMap(items){const m=new Map();(items||[]).forEach(x=>{if(x&&x.id)m.set(String(x.id),JSON.stringify(x))});return m}
@@ -573,7 +575,9 @@ async function syncQuestionDifferencesBothWays(){
   const logRef=firestore.collection("users").doc(user.uid).collection("logs");
   if(status)status.textContent="日時付き学習ログを双方向同期しています…";
   const logSnap=await logRef.get({source:"server"});
-  const remoteLogs=new Map(logSnap.docs.map(d=>[String(d.id),normalizeLearningLog({...d.data(),id:String(d.id)},0)]));
+  const demoDocs=logSnap.docs.filter(d=>d.data()?.testData===true||String(d.id).startsWith("demo-"));
+   for(const demoDoc of demoDocs)await logRef.doc(demoDoc.id).delete();
+   const remoteLogs=new Map(logSnap.docs.filter(d=>!demoDocs.some(x=>x.id===d.id)).map(d=>[String(d.id),normalizeLearningLog({...d.data(),id:String(d.id)},0)]));
   const localLogs=new Map(logs.map((item,index)=>[String(item.id),normalizeLearningLog(item,index)]));
   for(const [id,item] of localLogs){
    if(!remoteLogs.has(id)){
@@ -865,22 +869,6 @@ function revealAnswer(){document.getElementById('revealBtn').classList.add('hide
 let answeredCurrent=false;function markAnswer(correct){if(answeredCurrent)return;answeredCurrent=true;let q=questions.find(x=>x.id===quizItems[quizIndex].id);if(q){q.attempts=(q.attempts||0)+1;if(correct){q.correct=(q.correct||0)+1;q.wrong=Math.max(0,(q.wrong||0)-1);quizCorrect++}else q.wrong=(q.wrong||0)+1;const answeredAt=Date.now();logs.unshift({id:uid(),questionId:q.id,subject:q.subject,correct,date:new Date(answeredAt).toISOString(),createdAt:answeredAt})}document.getElementById('wordResponse').disabled=true;document.querySelectorAll('#choiceOptions input').forEach(el=>el.disabled=true);document.querySelectorAll('#wordAnswerArea button,#choiceAnswerArea button').forEach(el=>el.disabled=true);document.getElementById('feedbackResult').textContent=correct?'正解！':'不正解';document.getElementById('feedbackResult').className=correct?'success':'error';document.getElementById('feedbackPanel').classList.remove('hide');document.getElementById('nextQuestionBtn').classList.remove('hide');persist()}function nextQuestion(){quizIndex++;if(quizIndex<quizItems.length){showQuestion()}else{showResult()}}
 function finishQuizEarly(){const attempted=quizIndex+(answeredCurrent?1:0);if(!confirm('ここで演習を終了しますか？\n回答済みの問題の学習記録は保存されています。未回答の問題は採点されません。'))return;showResult(true,attempted)}
 function showResult(early=false,attempted=quizItems.length){document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.remove('hide');const total=early?attempted:quizItems.length;document.getElementById('resultScore').textContent=`${quizCorrect} / ${total}`;const rate=total?Math.round(quizCorrect/total*100):0;document.getElementById('resultText').textContent=early?`途中終了：${total} / ${quizItems.length}問に回答。正答率 ${rate}%。未回答の問題は採点・記録されていません。`:`正答率 ${rate}%。間違えた問題は復習メニューから解き直せます。`}
-function addDemoLogs(){
- const old=logs.filter(x=>x.testData).length;if(old&&!confirm('既存の仮ログ'+old+'件を新しい30日分（1日10問）に入れ替えます。実際の学習記録は残ります。'))return;
- const now=new Date(),items=[];
- for(let day=29;day>=0;day--){
-  const date=new Date(now);date.setDate(now.getDate()-day);
-  for(let k=0;k<10;k++){
-   const subject=Math.random()<0.5?'理科':'社会';
-   const minute=8*60+Math.floor(Math.random()*13*60);const d=new Date(date);d.setHours(Math.floor(minute/60),minute%60,Math.floor(Math.random()*60),0);
-   const correct=Math.random()<0.72;
-   items.push({id:'demo-'+uid(),questionId:'demo-question-'+subject,subject,correct,date:d.toISOString(),testData:true});
-  }
- }
- for(let i=items.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[items[i],items[j]]=[items[j],items[i]]}
- logs=[...items,...logs.filter(x=>!x.testData)];persist();const s=document.getElementById('demoLogStatus');if(s)s.textContent='仮ログ300件（1日10問）を登録しました。理科・社会と正誤はランダムです。';
-}
-function removeDemoLogs(){const n=logs.filter(x=>x.testData).length;if(!n){const s=document.getElementById('demoLogStatus');if(s)s.textContent='削除する仮ログはありません。';return}if(!confirm('仮ログ'+n+'件を削除します。実際の学習記録は削除されません。'))return;logs=logs.filter(x=>!x.testData);persist();const s=document.getElementById('demoLogStatus');if(s)s.textContent='仮ログ'+n+'件を削除しました。'}
 function renderStats(){
  const period=document.getElementById('statsPeriod')?.value||'30',custom=document.getElementById('customStatsDates');
  if(custom)custom.classList.toggle('hide',period!=='custom');
