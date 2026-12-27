@@ -163,6 +163,36 @@
 <div class="section-title">問題データの入出力</div>
 <div class="card">
 <p class="muted">JSONは問題と学習記録のバックアップ用、CSVはスプレッドシートから問題を一括登録するために使います。</p>
+<div class="chatgpt-import-spec" style="border:1px solid #cbd8e6;border-radius:12px;padding:12px;margin:12px 0;background:#f7faff">
+<div class="between" style="align-items:center;gap:8px"><strong>ChatGPTに問題データを作成させる仕様</strong><button type="button" class="btn secondary small" onclick="copyChatGPTImportSpec()">仕様をコピー</button></div>
+<p class="muted small" style="margin:7px 0">問題文やテキストをChatGPTに渡すとき、下の仕様も一緒に貼り付けてください。出力をそのまま「スプレッドシートから直接貼り付け」に登録できます。</p>
+<textarea id="chatgptImportSpec" readonly rows="13" style="width:100%;min-height:230px;font-size:12px;line-height:1.5;background:#fff;border:1px solid #ccd6e1;border-radius:8px;padding:9px">あなたは「なんでもスタディ」用の問題データ作成アシスタントです。私が渡す教材・文章・画像の内容に基づき、問題データを作成してください。
+
+【出力形式】
+・タブ区切り（TSV）のみ。コードブロックや説明文、見出し行は付けず、データ行だけを出力する。
+・1問につき1行。列の間にタブ、問題ごとに改行を入れる。
+・列順は必ず次の9列：
+学年	科目	回	単元	回答形式	問題	選択肢	正解	解説
+
+【各列のルール】
+1. 学年：小4／小5／小6。指定がなければ教材から判断し、不明なら確認する。
+2. 科目：理科／社会／国語／算数／その他。
+3. 回：例「17」。数字だけを推奨。「第」「回」は付けない。
+4. 単元：教材の単元名。なければ空欄。
+5. 回答形式：word（単語・記述）、choice（選択肢から1つ）、multi_choice（複数選択）。
+6. 問題：一問一答として意味が通る問題文。問題文内に改行やタブを入れない。
+7. 選択肢：choice／multi_choiceは選択肢を「|」で区切る。wordは空欄。
+8. 正解：正確な答え。複数正解は「|」で区切る。
+9. 解説：短く要点を記載。不要なら空欄。
+
+【重要】
+・教材に書かれていない情報を推測で補わない。判読できない箇所や情報不足は問題にせず、最後に別途確認事項として示す（TSVの中には混ぜない）。
+・選択問題は正解が選択肢の中に含まれるようにする。
+・複数選択問題は回答形式をmulti_choiceにし、正解を「|」区切りにする。
+・各行は必ず9列にする。列の中にタブや改行を入れない。
+・出力はそのまま表計算ソフトに貼り付けられるTSVにする。</textarea>
+<div id="chatgptImportSpecStatus" class="muted small" role="status" aria-live="polite" style="margin-top:6px">「仕様をコピー」で全ルールをコピーできます。</div>
+</div>
 <div class="row" style="margin-bottom:12px">
 <button class="btn secondary" onclick="exportData()">JSONバックアップを書き出す</button>
 <label class="btn ghost" for="importFile">JSONバックアップを読み込む</label>
@@ -1163,6 +1193,18 @@ function importCsv(e){
  }catch(err){status.textContent='読み込みエラー：'+err.message;alert(status.textContent)}e.target.value=''};reader.onerror=()=>{status.textContent='ファイルを読み込めませんでした。'};reader.readAsText(file,'UTF-8');
 }
 
+async function copyChatGPTImportSpec(){
+ const el=document.getElementById('chatgptImportSpec'),status=document.getElementById('chatgptImportSpecStatus');
+ if(!el)return;
+ try{
+  if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(el.value)}
+  else{el.focus();el.select();el.setSelectionRange(0,el.value.length);if(!document.execCommand('copy'))throw new Error('copy failed')}
+  if(status)status.textContent='コピーしました。ChatGPTへの指示文としてそのまま貼り付けられます。';
+ }catch(error){
+  el.focus();el.select();el.setSelectionRange(0,el.value.length);
+  if(status)status.textContent='自動コピーできませんでした。選択された文章をコピーしてください。';
+ }
+}
 function normCsv(v){return String(v||'').trim().toLowerCase()}
 
 
