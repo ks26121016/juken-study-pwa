@@ -105,7 +105,7 @@
 <header class="top"><div class="top-inner"><div class="between" style="align-items:center;gap:10px"><div class="brand">📚 なんでもスタディ</div><button type="button" class="btn secondary small" id="appRefreshBtn" onclick="refreshApp()">最新版に更新</button></div><div class="sub">中学受験の知識を、登録して・解いて・定着させる</div><div id="appRefreshStatus" class="small" role="status" aria-live="polite"></div></div></header>
 <section id="firebaseAuthPanel" class="card" style="margin:12px 16px 0;padding:12px 16px">
 <div class="between" style="align-items:center;gap:10px">
-<div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="display:none"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div><div id="firebaseDiagnosticStatus" class="small" role="status" style="display:none;margin-top:8px;padding:10px;border:2px solid #b42318;border-radius:8px;background:#fff4f2;color:#8a1c13;white-space:pre-wrap;font-weight:600"></div></div>
+<div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="display:none"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div><div id="firebaseSyncProgress" class="hide" role="status" aria-live="polite" style="margin-top:6px;min-width:0"><div id="firebaseSyncProgressText" class="small" style="font-size:11px;line-height:1.3">同期準備中…</div><div style="height:5px;background:#e7edf3;border-radius:99px;overflow:hidden;margin-top:4px"><div id="firebaseSyncProgressBar" style="height:100%;width:0%;background:#2768a8;border-radius:99px;transition:width .2s"></div></div></div><div id="firebaseDiagnosticStatus" class="small" role="status" style="display:none;margin-top:8px;padding:10px;border:2px solid #b42318;border-radius:8px;background:#fff4f2;color:#8a1c13;white-space:pre-wrap;font-weight:600"></div></div>
 <div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseQuestionDiffSyncBtn" class="btn secondary hide" type="button">同期する</button><button id="firebaseConflictReviewBtn" class="btn secondary hide" type="button">競合確認</button></div>
 </div>
 <div id="firebaseConflictPanel" class="hide" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><strong>競合した問題</strong><div id="firebaseConflictStatus" class="muted small" style="margin:6px 0">未確認</div><div id="firebaseConflictList"></div></div>
@@ -123,7 +123,6 @@
 <div class="card"><div class="between"><strong>過去7日間の学習状況</strong><span id="weeklyReviewTotal" class="muted small">0問</span></div><div id="weeklyReviewDays" class="weekly-review-days" aria-live="polite"></div><div id="weeklyReviewSummary" class="muted small" style="margin-top:9px">学習記録はまだありません。</div></div>
 <div class="section-title">すぐに学習する</div>
 <div class="grid" id="homeSubjectCards"></div>
-<div class="section-title">はじめて使う方へ</div><div class="notice">「問題管理」から問題を追加できます。まずは数問登録して、問題演習を試してください。データはこの端末のブラウザ内に保存されます。</div>
 </section>
 <section id="quiz" class="panel">
 <div class="between"><div><h1 style="font-size:22px;margin:0">問題演習</h1><div class="muted" id="quizMeta">出題条件を選んでください。</div></div><button class="btn ghost" onclick="returnToQuizSetup()">戻る</button></div>
@@ -511,17 +510,23 @@ async function syncQuestionDifferencesBothWays(){
  if(!user){if(status)status.textContent="Googleログインが必要です。";return}
  if(!confirm("問題・画像と学習ログを双方向で同期します。学習ログには日時を付け、IDが重複しない記録はすべて相互に追加します。同じIDは重複として扱い、ログは競合判定しません。問題の削除履歴も他端末に反映します。続けますか？"))return;
  button.disabled=true;
+ const progress=document.getElementById("firebaseSyncProgress"),progressText=document.getElementById("firebaseSyncProgressText"),progressBar=document.getElementById("firebaseSyncProgressBar");
+ const report=(label,pct)=>{if(progress)progress.classList.remove("hide");if(progressText)progressText.textContent=label;if(progressBar)progressBar.style.width=Math.max(0,Math.min(100,pct))+"%";if(status)status.textContent=label;};
+ report("同期を開始しています…",2);
  try{
   const ref=firestore.collection("users").doc(user.uid).collection("questions");
   if(status)status.textContent="同期中…";
   const snap=await ref.get({source:"server"});
   const remote=new Map(snap.docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
+  report("クラウドの問題を確認しました。問題を照合しています…",10);
   const queue=loadSyncQueue();
   const deletedIds=[...new Set(queue.questions.deleted.map(String))];
   const local=new Map(questions.filter(q=>q&&q.id).map(q=>[String(q.id),q]));
   let pushed=0,pulled=0,deletedLocal=0,deletedRemote=0,updated=0,conflicts=0;
   const conflictIds=new Set();
   const now=Date.now();
+  const questionWorkTotal=Math.max(1,deletedIds.length+local.size);let questionWorkDone=0;
+  const questionProgress=()=>report("問題を同期中… "+questionWorkDone+" / "+questionWorkTotal+" 件",10+35*questionWorkDone/questionWorkTotal);
 
   // Local deletions become cloud tombstones before any download can restore them.
   for(const id of deletedIds){
@@ -534,7 +539,7 @@ async function syncQuestionDifferencesBothWays(){
    await ref.doc(id).set({id,_deleted:true,deletedAt,_syncUpdatedAt:deletedAt});
    remote.set(id,{id,_deleted:true,deletedAt,_syncUpdatedAt:deletedAt});
    queue.questions.deleted=queue.questions.deleted.filter(x=>String(x)!==id);
-   deletedRemote++;
+   deletedRemote++;questionWorkDone++;questionProgress();
   }
   saveSyncQueue(queue);
 
@@ -560,11 +565,11 @@ async function syncQuestionDifferencesBothWays(){
     const data={...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Number(item.updatedAt)||now};
     await ref.doc(id).set(data);
     remote.set(id,{...data,id});
-    pushed++;
+    pushed++;questionWorkDone++;questionProgress();
     continue;
    }
-   if(cloud._deleted)continue;
-   if(cloudSame(item,cloud))continue;
+   if(cloud._deleted){questionWorkDone++;questionProgress();continue}
+   if(cloudSame(item,cloud)){questionWorkDone++;questionProgress();continue}
    const localTime=Number(item.updatedAt||item._syncUpdatedAt||0);
    const remoteTime=Number(cloud.updatedAt||cloud._syncUpdatedAt||0);
    if(localTime>0&&remoteTime>0&&localTime!==remoteTime){
@@ -582,6 +587,7 @@ async function syncQuestionDifferencesBothWays(){
     conflicts++;
     conflictIds.add(id);
    }
+   questionWorkDone++;questionProgress();
   }
 
   // Download cloud-only live questions; never download tombstones.
@@ -602,12 +608,13 @@ async function syncQuestionDifferencesBothWays(){
   // Immutable learning events: merge the union by ID, never compare content as conflicts.
   let logsUploaded=0,logsDownloaded=0,logsDuplicates=0;
   const logRef=firestore.collection("users").doc(user.uid).collection("logs");
-  if(status)status.textContent="同期中…";
+  report("学習記録を確認しています…",48);
   const logSnap=await logRef.get({source:"server"});
   const demoDocs=logSnap.docs.filter(d=>d.data()?.testData===true||String(d.id).startsWith("demo-"));
    for(const demoDoc of demoDocs)await logRef.doc(demoDoc.id).delete();
    const remoteLogs=new Map(logSnap.docs.filter(d=>!demoDocs.some(x=>x.id===d.id)).map(d=>[String(d.id),normalizeLearningLog({...d.data(),id:String(d.id)},0)]));
   const localLogs=new Map(logs.map((item,index)=>[String(item.id),normalizeLearningLog(item,index)]));
+  let logDone=0;const logTotal=Math.max(1,localLogs.size);
   for(const [id,item] of localLogs){
    if(!remoteLogs.has(id)){
     const data={...JSON.parse(JSON.stringify(item)),createdAt:Number(item.createdAt)||Date.parse(item.date)||Date.now(),_syncUpdatedAt:Date.now()};
@@ -615,6 +622,7 @@ async function syncQuestionDifferencesBothWays(){
     remoteLogs.set(id,data);
     logsUploaded++;
    }else logsDuplicates++;
+   logDone++;report("学習記録を同期中… "+logDone+" / "+localLogs.size+" 件",48+22*logDone/logTotal);
   }
   const mergedLogs=new Map(localLogs);
   for(const [id,item] of remoteLogs){
@@ -628,12 +636,14 @@ async function syncQuestionDifferencesBothWays(){
   latestLogQueue.logs.deleted=[];
   saveSyncQueue(latestLogQueue);
   renderStats();
-  let imagesUploaded=0,imagesFailed=0,imagesSkipped=0;
+  let imagesUploaded=0,imagesFailed=0,imagesSkipped=0,imageDone=0;
+  const imageTotal=Math.max(1,questions.length);
+  report("問題画像を確認しています…",72);
   for(const question of questions){
    try{
     const id=String(question.id),blob=await getQuestionImage(id);
-    if(!blob)continue;
-    if(await isQuestionImageMarkedUploaded(id)){imagesSkipped++;continue;}
+    if(!blob){imageDone++;report("問題画像を確認中… "+imageDone+" / "+questions.length+" 件",72+27*imageDone/imageTotal);continue}
+    if(await isQuestionImageMarkedUploaded(id)){imagesSkipped++;imageDone++;report("問題画像を確認中… "+imageDone+" / "+questions.length+" 件",72+27*imageDone/imageTotal);continue}
     const imageRef=firebaseStorage.ref().child(`users/${user.uid}/questions/${id}/image.webp`);
     try{await imageRef.getMetadata();markQuestionImageUploaded(id);imagesSkipped++}
     catch(metadataError){
@@ -641,12 +651,13 @@ async function syncQuestionDifferencesBothWays(){
      else throw metadataError;
     }
    }catch(imageError){imagesFailed++;console.warn("Question image cloud upload failed:",question.id,imageError)}
+   imageDone++;report("問題画像を同期中… "+imageDone+" / "+questions.length+" 件",72+27*imageDone/imageTotal);
   }
-  if(status)status.textContent="同期完了";
+  report("同期が完了しました。",100);if(progressText)progressText.textContent="同期完了";
   alert("双方向同期が完了しました。\n問題：送信 "+pushed+"件／更新 "+updated+"件／取得 "+pulled+"件\n学習ログ：送信 "+logsUploaded+"件／取得 "+logsDownloaded+"件／重複 "+logsDuplicates+"件（競合判定なし）\n問題の削除反映：クラウド "+deletedRemote+"件／端末 "+deletedLocal+"件\n問題の競合保留："+conflicts+"件\n画像：新規保存 "+imagesUploaded+"枚／既存スキップ "+imagesSkipped+"枚"+(imagesFailed?"\n画像保存失敗："+imagesFailed+"枚":""));
  }catch(error){
   console.error("Bidirectional question sync failed:",error);
-  if(status)status.textContent="同期エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明")+"。端末内データは保持しています。";
+  report("同期エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明"),100);if(progressBar)progressBar.style.background="#c44747";
   alert("同期に失敗しました。\n"+(error.message||error)+"\n端末内データは保持しています。");
  }finally{button.disabled=false}
 }
