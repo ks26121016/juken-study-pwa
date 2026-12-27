@@ -1151,30 +1151,57 @@ function importUpdateCsv(e){
   try{
    const rows=parseCsv(String(reader.result||''));
    if(rows.length<2)throw Error('見出し行とデータ行が必要です。');
-   const headers=rows.shift().map(x=>x.trim().toLowerCase()),idx={};headers.forEach((h,i)=>idx[h]=i);
-   const aliases={id:['id','問題id','問題id'],grade:['grade','学年'],subject:['subject','科目'],session:['session','回'],topic:['topic','unit','単元'],question_type:['question_type','回答形式','形式'],question:['question','問題','問題文'],options:['options','選択肢'],answer:['answer','正解','答え'],explanation:['explanation','解説']};
-   const get=(row,k)=>{const i=(aliases[k]||[k]).map(a=>idx[a]).find(v=>v!==undefined);return i===undefined?'':String(row[i]??'').trim()};
-   if(!aliases.id.some(a=>idx[a]!==undefined))throw Error('問題ID列（id）がありません。通常の追加用CSVではなく、一括エクスポートしたCSVを使ってください。');
+   const headers=rows.shift().map(x=>x.trim().toLowerCase()),idx={};headers.forEach((h,i)=>{if(h)idx[h]=i});
+   const aliases={
+    id:['id','問題id'],
+    grade:['grade','学年'],subject:['subject','科目'],session:['session','回'],
+    topic:['topic','unit','単元'],question_type:['question_type','回答形式','形式'],
+    question:['question','問題','問題文'],options:['options','選択肢'],
+    answer:['answer','正解','答え'],explanation:['explanation','解説'],
+    correct:['correct','正解数'],attempts:['attempts','解答数','回答数'],wrong:['wrong','間違い回数']
+   };
+   const columnIndex={};Object.entries(aliases).forEach(([key,names])=>{const found=names.map(n=>idx[n]).find(v=>v!==undefined);if(found!==undefined)columnIndex[key]=found});
+   if(columnIndex.id===undefined)throw Error('問題ID列（id）がありません。');
+   const editable=Object.keys(columnIndex).filter(k=>k!=='id');
+   if(!editable.length)throw Error('id以外に更新する列がありません。例：id と session の2列で更新できます。');
    const byId=new Map(questions.map((q,i)=>[String(q.id),i]));
-   const seen=new Set();let updated=0,skipped=0;const errors=[];
+   const seen=new Set();let updated=0,unchanged=0;const errors=[];
    rows.forEach((row,i)=>{
     if(row.every(v=>!String(v||'').trim()))return;
-    const line=i+2,id=get(row,'id');
+    const line=i+2,id=String(row[columnIndex.id]??'').trim();
     if(!id||seen.has(id)){errors.push(line+'行目：IDが空欄、またはCSV内で重複しています。');return}
     seen.add(id);
     if(!byId.has(id)){errors.push(line+'行目：該当する問題IDがありません（新規追加は通常のCSV登録を使ってください）。');return}
-    const old=questions[byId.get(id)];
-    const grade=get(row,'grade'),subject=get(row,'subject'),rawSession=get(row,'session'),session=rawSession?(rawSession.startsWith('第')||!/^[0-9]+$/.test(rawSession)?rawSession:'第'+rawSession+'回'):'';
-    const topic=get(row,'topic'),type=['choice','multi_choice'].includes(get(row,'question_type').toLowerCase())?get(row,'question_type').toLowerCase():'word';
-    const question=get(row,'question'),options=get(row,'options').split('|').map(x=>x.trim()).filter(Boolean),answer=get(row,'answer'),explanation=get(row,'explanation');
-    const correctAnswers=type==='multi_choice'?answer.split('|').map(x=>x.trim()).filter(Boolean):[answer];
-    if(!grade||!['理科','社会','国語','算数','その他'].includes(subject)||!question||!answer||((type==='choice'||type==='multi_choice')&&(options.length<2||correctAnswers.some(x=>!options.includes(x))))){errors.push(line+'行目：必須項目または選択肢・正解を確認してください。');return}
-    questions[byId.get(id)]={...old,id,createdAt:Number(old.createdAt)||Date.now(),updatedAt:Date.now(),grade,subject,session,topic,unit:[grade,session,topic].filter(Boolean).join('・'),questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation};
-    updated++;
+    const old=questions[byId.get(id)],next={...old};
+    let invalid='';
+    const value=k=>String(row[columnIndex[k]]??'').trim();
+    for(const key of editable){
+     const v=value(key);
+     if(['grade','subject','session','question','answer'].includes(key)&&!v){invalid=key+' は空欄にできません。';break}
+     if(key==='grade')next.grade=v;
+     else if(key==='subject'){if(!['理科','社会','国語','算数','その他'].includes(v)){invalid='科目が正しくありません。';break}next.subject=v}
+     else if(key==='session')next.session=/^\d+$/.test(v)?'第'+v+'回':v;
+     else if(key==='topic')next.topic=v;
+     else if(key==='question_type'){const t=v.toLowerCase();if(!['word','choice','multi_choice'].includes(t)){invalid='question_type は word / choice / multi_choice のいずれかにしてください。';break}next.questionType=t}
+     else if(key==='question')next.question=v;
+     else if(key==='options')next.options=v?v.split('|').map(x=>x.trim()).filter(Boolean):[];
+     else if(key==='answer')next.answer=v;
+     else if(key==='explanation')next.explanation=v;
+     else if(['correct','attempts','wrong'].includes(key)){if(v!==''&&!/^\d+$/.test(v)){invalid=key+' は0以上の整数にしてください。';break}next[key]=v===''?0:Number(v)}
+    }
+    if(invalid){errors.push(line+'行目：'+invalid);return}
+    const type=next.questionType||'word',opts=Array.isArray(next.options)?next.options:[],answers=type==='multi_choice'?String(next.answer||'').split('|').map(x=>x.trim()).filter(Boolean):[String(next.answer||'')];
+    if(!next.grade||!['理科','社会','国語','算数','その他'].includes(next.subject)||!next.session||!next.question||!next.answer){errors.push(line+'行目：更新後の学年・科目・回・問題・正解を確認してください。');return}
+    if((type==='choice'||type==='multi_choice')&&(opts.length<2||!answers.length||answers.some(a=>!opts.includes(a)))){errors.push(line+'行目：更新後の選択肢と正解が一致していません。');return}
+    if(editable.some(k=>['grade','session','topic'].includes(k)))next.unit=[next.grade,next.session,next.topic||''].filter(Boolean).join('・');
+    const changed=Object.keys(next).some(k=>JSON.stringify(next[k])!==JSON.stringify(old[k]));
+    if(!changed){unchanged++;return}
+    next.id=id;next.createdAt=Number(old.createdAt)||Date.now();next.updatedAt=Date.now();
+    questions[byId.get(id)]=next;updated++;
    });
    if(updated){persist();renderQuestions()}
-   status.textContent='一括更新：'+updated+'問更新・'+errors.length+'行エラー。正答数・回答数などの学習記録は保持しました。'+(errors.length?' '+errors.slice(0,5).join(' / '):'');
-   if(errors.length)alert(status.textContent);else alert(updated+'問を一括更新しました。学習記録は保持されています。');
+   status.textContent='一括更新：'+updated+'問更新・変更なし '+unchanged+'問・'+errors.length+'行エラー。CSVに含まれる列だけを更新し、含まれない列は保持しました。'+(errors.length?' '+errors.slice(0,5).join(' / '):'');
+   if(errors.length)alert(status.textContent);else alert(updated+'問を一括更新しました。CSVに含まれない項目と学習記録は保持されています。');
   }catch(err){status.textContent='読み込みエラー：'+err.message;alert(status.textContent)}
   e.target.value='';
  };
