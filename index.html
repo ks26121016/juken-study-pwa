@@ -122,7 +122,7 @@
 <div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="display:none"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div><div id="firebaseSyncProgress" class="hide" role="status" aria-live="polite" style="margin-top:6px;min-width:0"><div id="firebaseSyncProgressText" class="small" style="font-size:11px;line-height:1.3">同期準備中…</div><div style="height:5px;background:#e7edf3;border-radius:99px;overflow:hidden;margin-top:4px"><div id="firebaseSyncProgressBar" style="height:100%;width:0%;background:#2768a8;border-radius:99px;transition:width .2s"></div></div></div><div id="firebaseDiagnosticStatus" class="small" role="status" style="display:none;margin-top:8px;padding:10px;border:2px solid #b42318;border-radius:8px;background:#fff4f2;color:#8a1c13;white-space:pre-wrap;font-weight:600"></div></div>
 <div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseQuestionDiffSyncBtn" class="btn secondary hide" type="button">同期する</button><button id="pcAuthoritativeSyncBtn" class="btn secondary hide" type="button" onclick="syncPcAsSource()">PCを正として完全同期</button><button id="firebaseConflictReviewBtn" class="btn secondary hide" type="button">競合確認</button></div>
 </div>
-<div id="firebaseConflictPanel" class="hide" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><strong>競合した問題</strong><div id="firebaseConflictStatus" class="muted small" style="margin:6px 0">未確認</div><div id="firebaseConflictList"></div></div>
+<div id="firebaseConflictPanel" class="hide" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><strong>競合した問題</strong><div id="firebaseConflictStatus" class="muted small" style="margin:6px 0">未確認</div><div class="row" style="gap:8px;margin:8px 0"><button type="button" class="btn secondary small" id="applyCheckedCloudConflictsBtn" onclick="applyCheckedCloudConflicts()">チェックした問題にクラウドの内容を採用</button></div><div id="firebaseConflictList"></div></div>
 </section>
 <section id="familySharePanel" class="card" style="margin:10px 12px 0;padding:12px 14px">
  <div class="between" style="align-items:center"><strong>家族で共有</strong><span id="familyShareState" class="pill">未設定</span></div>
@@ -909,6 +909,42 @@ async function reviewQuestionConflicts(){
   list.innerHTML=entries.join("");
  }catch(error){status.textContent="保留一覧の取得エラー："+(error.message||error)}
  finally{button.disabled=false}
+}
+async function applyCheckedCloudConflicts(){
+ const user=firebaseAuth.currentUser,status=document.getElementById("firebaseConflictStatus"),list=document.getElementById("firebaseConflictList");
+ if(!user){if(status)status.textContent="Googleログインが必要です。";return}
+ const ids=[...list.querySelectorAll(".cloud-conflict-choice:checked")].map(el=>String(el.dataset.conflictId||"")).filter(Boolean);
+ if(!ids.length){status.textContent="クラウドを採用する問題にチェックを付けてください。";return}
+ if(!confirm("チェックした"+ids.length+"問について、クラウドの内容でこの端末の内容を置き換えます。よろしいですか？"))return;
+ const button=document.getElementById("applyCheckedCloudConflictsBtn");
+ if(button)button.disabled=true;
+ let applied=0,failed=[];
+ try{
+  const ref=cloudRootRef(user).collection("questions");
+  for(const id of ids){
+   try{
+    const snap=await ref.doc(id).get({source:"server"});
+    if(!snap.exists)throw Error("クラウド側にありません");
+    const cloud=snap.data();
+    if(cloud._deleted)throw Error("クラウドで削除済みです");
+    const chosen={...cloud,id};
+    questions=questions.map(q=>String(q.id)===id?chosen:q);
+    if(!questions.some(q=>String(q.id)===id))questions.push(chosen);
+    const queue=loadSyncQueue();
+    queue.questions.upsert=queue.questions.upsert.filter(x=>String(x)!==id);
+    queue.questions.deleted=queue.questions.deleted.filter(x=>String(x)!==id);
+    saveSyncQueue(queue);
+    applied++;
+   }catch(error){failed.push(id+"："+(error.message||error))}
+  }
+  localStorage.setItem(KEY,JSON.stringify(questions));
+  syncBaseline.questions=syncItemMap(questions);
+  renderQuestions();renderHome();renderStats();
+  status.textContent="クラウド採用："+applied+"問"+(failed.length?"／失敗："+failed.length+"問":"");
+  if(failed.length)status.textContent+="（"+failed.join("、")+"）";
+  await reviewQuestionConflicts();
+ }catch(error){status.textContent="一括解消に失敗しました："+(error.message||error)}
+ finally{if(button)button.disabled=false}
 }
 async function resolveQuestionConflict(id,choice){
  const user=firebaseAuth.currentUser,status=document.getElementById("firebaseConflictStatus");
