@@ -1437,7 +1437,7 @@ async function syncPcAsSource(){
   const archivedAt=Date.now();
   cloudOnly.forEach(doc=>{
    const id=String(doc.id),oldData={...doc.data(),id};
-   operations.push({ref:base.collection("questionSyncArchive").doc(archivedAt+"_"+id),data:{item:oldData,archivedAt,archivedBy:user.uid,reason:"pc-authoritative-sync"}});
+   operations.push({ref:base.collection("meta").doc("questionSyncArchive_"+archivedAt+"_"+id),data:{item:oldData,archivedAt,archivedBy:user.uid,reason:"pc-authoritative-sync"}});
    operations.push({ref:base.collection("questions").doc(id),data:{id,_deleted:true,_deletedAt:archivedAt,_deletedBy:user.uid,_syncUpdatedAt:archivedAt}});
   });
   let completed=0;
