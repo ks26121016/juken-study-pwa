@@ -128,7 +128,7 @@
 #stats .stats-stacked-track .stats-correct{background:#16845b}
 #stats .stats-stacked-track .stats-wrong{background:#c44747}
 @media(max-width:600px){#stats .stats-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px;}#stats .stats-kpis .card{padding:12px 10px;}#stats .stats-breakdown-grid{grid-template-columns:1fr;gap:18px;}}
-</style>
+\n/* Quiz subject selection buttons */\n.quiz-subject-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}\n.quiz-subject-button{min-height:46px;padding:9px 10px;border:1px solid #cbd6e2;border-radius:11px;background:#fff;color:#344b63;font-weight:750;font-size:14px}\n.quiz-subject-button.active{background:var(--navy);border-color:var(--navy);color:#fff;box-shadow:0 2px 6px #173b6726}\n.quiz-subject-button:focus-visible{outline:3px solid #8db8e0;outline-offset:2px}\n@media(max-width:360px){.quiz-subject-buttons{gap:6px}.quiz-subject-button{min-height:42px;padding:8px 5px;font-size:13px}}\n</style>
 </head>
 <body>
 <div class="app">
@@ -169,7 +169,7 @@
 <section id="quiz" class="panel">
 <div class="between"><div><h1 style="font-size:22px;margin:0">問題演習</h1><div class="muted" id="quizMeta">出題条件を選んでください。</div></div><button class="btn ghost" onclick="returnToQuizSetup()">戻る</button></div>
 <div id="quizSetup" class="card" style="margin-top:14px">
-<div class="field"><label>科目</label><select id="quizSubject" onchange="renderQuizSessionFilters(true)"><option>すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></div>
+<div class="field"><label>科目</label><div class="quiz-subject-buttons" id="quizSubjectButtons" role="group" aria-label="科目を選択"><button type="button" class="quiz-subject-button active" data-subject="すべて" aria-pressed="true" onclick="setQuizSubject('すべて')">すべて</button><button type="button" class="quiz-subject-button" data-subject="理科" aria-pressed="false" onclick="setQuizSubject('理科')">理科</button><button type="button" class="quiz-subject-button" data-subject="社会" aria-pressed="false" onclick="setQuizSubject('社会')">社会</button><button type="button" class="quiz-subject-button" data-subject="国語" aria-pressed="false" onclick="setQuizSubject('国語')">国語</button><button type="button" class="quiz-subject-button" data-subject="算数" aria-pressed="false" onclick="setQuizSubject('算数')">算数</button><button type="button" class="quiz-subject-button" data-subject="その他" aria-pressed="false" onclick="setQuizSubject('その他')">その他</button></div><select id="quizSubject" class="hide" aria-hidden="true" tabindex="-1"><option>すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></div>
 <div class="field"><label>学年</label><select id="quizGrade" onchange="renderQuizSessionFilters(true)"><option value="all">すべての学年</option><option value="小4">小4</option><option value="小5">小5</option><option value="小6">小6</option></select></div>
 <div class="field quiz-session-field"><div class="between quiz-session-heading"><label>回（複数選択可）</label><div class="quiz-session-actions"><button type="button" class="btn ghost small" onclick="setQuizSessions(true)">すべて選択</button><button type="button" class="btn ghost small" onclick="setQuizSessions(false)">すべて解除</button></div></div><div id="quizSessions" class="quiz-session-grid"></div><div class="muted small" id="quizSessionHint">科目・学年を選ぶと、該当する回だけ表示します。</div></div>
 <div class="field"><label for="quizTopic">単元</label><select id="quizTopic"><option value="all">すべての単元</option></select><div class="muted small">選択した科目・学年・回に登録されている単元だけ表示します。</div></div>
@@ -1160,7 +1160,7 @@ function getQuestionSession(q){
  const parts=raw.split(/[・／|]/).map(x=>x.trim()).filter(Boolean);const gi=parts.findIndex(x=>/(?:小学|小)\s*\d+|\d+\s*年/.test(x));return gi>=0&&parts[gi+1]?normalizeSessionLabel(parts[gi+1]):'';
 }
 function getQuestionTopic(q){if(q.topic)return q.topic;const p=String(q.unit||'').split(/[・／|]/).map(x=>x.trim()).filter(Boolean);return p.length>=3?p.slice(2).join('・'):p.length===1?p[0]:'';}
-function renderQuizSessionFilters(reset=false){
+function setQuizSubject(subject){\n const el=document.getElementById('quizSubject');if(!el)return;\n el.value=subject;\n document.querySelectorAll('.quiz-subject-button').forEach(button=>{const active=button.dataset.subject===subject;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false')});\n renderQuizSessionFilters(true);\n}\nfunction syncQuizSubjectButtons(){const subject=document.getElementById('quizSubject')?.value||'すべて';document.querySelectorAll('.quiz-subject-button').forEach(button=>{const active=button.dataset.subject===subject;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false')})}\nfunction renderQuizSessionFilters(reset=false){
  const gradeEl=document.getElementById('quizGrade');if(!gradeEl)return;
  const currentGrade=gradeEl.value||'all',subject=document.getElementById('quizSubject').value;
  const grades=['小4','小5','小6'];
@@ -1191,7 +1191,7 @@ function returnToQuizSetup(){
  document.getElementById('quizMeta').textContent='出題条件を選んでください。';
  window.scrollTo({top:0,behavior:'smooth'});
 }
-function startQuiz(subject,scope){showTab('quiz');document.getElementById('quizSetup').classList.remove('hide');document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizSubject').value=subject;document.getElementById('quizScope').value=scope;renderQuizSessionFilters(true)}
+function startQuiz(subject,scope){showTab('quiz');document.getElementById('quizSetup').classList.remove('hide');document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizSubject').value=subject;syncQuizSubjectButtons();document.getElementById('quizScope').value=scope;renderQuizSessionFilters(true)}
 let lastQuizConditions=null;
 function startReviewFromLastSession(){
  if(!lastQuizConditions){startQuiz('すべて','review');return}
@@ -1199,7 +1199,7 @@ function startReviewFromLastSession(){
  document.getElementById('quizSetup').classList.remove('hide');
  document.getElementById('quizArea').classList.add('hide');
  document.getElementById('quizResult').classList.add('hide');
- document.getElementById('quizSubject').value=lastQuizConditions.subject;
+ document.getElementById('quizSubject').value=lastQuizConditions.subject;\n syncQuizSubjectButtons();
  document.getElementById('quizGrade').value=lastQuizConditions.grade;
  document.getElementById('quizScope').value='review';
  renderQuizSessionFilters(true);
