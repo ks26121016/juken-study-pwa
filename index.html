@@ -1231,7 +1231,7 @@ function renderStats(){
  const subjectMax=Math.max(1,...subjectGroups.map(x=>x.count));
  document.getElementById('subjectBreakdown').innerHTML=subjectGroups.length?subjectGroups.map(x=>'<div class="stats-breakdown-row"><div class="between"><span>'+esc(x.name)+'</span><strong>'+x.count+'問</strong></div><div class="progress"><span style="width:'+(x.count/subjectMax*100)+'%"></span></div></div>').join(''):'<div class="empty">この期間の回答はありません。</div>';
  const topicMap=new Map();
- filtered.forEach(x=>{const q=questions.find(item=>String(item.id)===String(x.questionId));const subject=x.subject||q?.subject||'その他';const unit=x.unit||x.topic||q?.unit||q?.topic||'単元未設定';const key=subject+'|||'+unit;topicMap.set(key,(topicMap.get(key)||0)+1)});
+ filtered.forEach(x=>{const q=questions.find(item=>String(item.id)===String(x.questionId));const subject=x.subject||q?.subject||'その他';const unit=x.topic||q?.topic||x.unit||q?.unit||'単元未設定';const key=subject+'|||'+unit;topicMap.set(key,(topicMap.get(key)||0)+1)});
  const topicGroups=Array.from(topicMap,([key,count])=>{const p=key.split('|||');return {subject:p[0],name:p.slice(1).join('|||'),count}}).sort((a,b)=>b.count-a.count);
  const topicMax=Math.max(1,...topicGroups.map(x=>x.count));
  document.getElementById('topicBreakdown').innerHTML=topicGroups.length?topicGroups.slice(0,12).map(x=>'<div class="stats-breakdown-row"><div class="between"><span><span class="muted small">'+esc(x.subject)+'</span><br>'+esc(x.name)+'</span><strong>'+x.count+'問</strong></div><div class="progress"><span style="width:'+(x.count/topicMax*100)+'%"></span></div></div>').join('')+(topicGroups.length>12?'<div class="muted small" style="margin-top:7px">ほか '+(topicGroups.length-12)+' 単元</div>':''):'<div class="empty">この期間の回答はありません。</div>';
