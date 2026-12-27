@@ -1175,7 +1175,7 @@ function parseCsv(text){
 }
 let pendingTsvImport=null;
 function parsePastedTsv(){
- const raw=document.getElementById('pasteQuestions').value.trim();if(!raw)throw Error('先に問題データを貼り付けてください。');
+ const raw=document.getElementById('pasteQuestions').value.replace(/^\uFEFF/,'').replace(/^\s*\r?\n/,'').replace(/\r?\n\s*$/,'');if(!raw.trim())throw Error('先に問題データを貼り付けてください。');
  const rows=raw.split(/\r?\n/).map(line=>line.split('\t').map(v=>v.trim())).filter(row=>row.some(v=>v));
  const norm=x=>String(x||'').trim().toLowerCase(),aliases={grade:['grade','学年'],subject:['subject','科目'],session:['session','回','回・区分'],topic:['topic','unit','単元'],question_type:['question_type','回答形式','形式'],question:['question','問題','問題文'],options:['options','選択肢'],answer:['answer','正解','答え'],explanation:['explanation','解説']};
  const headerKeys=new Map();Object.entries(aliases).forEach(([key,names])=>names.forEach(name=>headerKeys.set(norm(name),key)));
@@ -1184,8 +1184,21 @@ function parsePastedTsv(){
  const existing=new Set(questions.map(q=>[q.subject,q.unit,q.question,q.answer].join('\u241f'))),prepared=[],errors=[];let duplicates=0;
  dataRows.forEach((cols,index)=>{const lineNo=index+(hasHeader?2:1),d={};
  if(headerMap)headerMap.forEach((key,i)=>{if(key)d[key]=String(cols[i]??'').trim()});
- else if(cols.length>=9)[d.grade,d.subject,d.session,d.topic,d.question_type,d.question,d.options,d.answer,d.explanation]=cols;
- else if(cols.length===8)[d.grade,d.subject,d.session,d.question_type,d.question,d.options,d.answer,d.explanation]=cols;
+ else {
+  // 9列TSVを基本とする。word行で空欄タブが余分に入った場合は、問題文以降の空欄を整理して正解・解説を復元する。
+  const row=cols.slice();
+  if(norm(row[4])==='word' && row.length>9){
+   const tail=row.slice(6).filter(v=>v!=='');
+   cols=[...row.slice(0,6),'',tail[0]||'',tail.slice(1).join(' ')];
+  }else if(row.length===8){
+   cols=[...row,''];
+  }
+  if(cols.length===9)[d.grade,d.subject,d.session,d.topic,d.question_type,d.question,d.options,d.answer,d.explanation]=cols;
+  else if(cols.length===8)[d.grade,d.subject,d.session,d.question_type,d.question,d.options,d.answer,d.explanation]=cols;
+  else if(cols.length===7){[d.grade,d.subject,d.session,d.topic,d.question,d.answer,d.explanation]=cols;d.question_type='word'}
+  else if(cols.length>=6){[d.grade,d.subject,d.session,d.question,d.answer,d.explanation]=cols;d.question_type='word'}
+  else{errors.push({line:lineNo,message:'列数が不足しています。9列のTSVか確認してください。'});return}
+ }
  else if(cols.length===7){[d.grade,d.subject,d.session,d.topic,d.question,d.answer,d.explanation]=cols;d.question_type='word'}
  else if(cols.length>=6){[d.grade,d.subject,d.session,d.question,d.answer,d.explanation]=cols;d.question_type='word'}
  else{errors.push({line:lineNo,message:'列数が不足しています。'});return}
