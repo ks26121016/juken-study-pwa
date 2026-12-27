@@ -883,7 +883,7 @@ async function deleteQuestionImage(id){const db=await openQuestionImageDB();retu
 async function deleteQuestionImageFromCloud(id){
  const user=firebaseAuth.currentUser;if(!user)throw Error("クラウド画像の削除にはGoogleログインが必要です。");
  const key=questionImageUploadMarkerKey();
- const ref=firebaseStorage.ref().child('users/'+user.uid+'/questions/'+id+'/image.webp');
+ const ref=firebaseStorage.ref().child(`${cloudStoragePrefix(user)}/questions/${id}/image.webp`);
  try{await ref.delete()}catch(error){if(!error||error.code!=="storage/object-not-found")throw error}
  if(key){try{const ids=new Set(JSON.parse(localStorage.getItem(key)||"[]"));ids.delete(String(id));localStorage.setItem(key,JSON.stringify([...ids]))}catch(e){}}
 }
