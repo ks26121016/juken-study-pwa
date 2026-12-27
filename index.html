@@ -334,7 +334,8 @@ firebaseAuth.onAuthStateChanged(user => {
     login.classList.add("hide");
     logout.classList.remove("hide");
     document.getElementById("firebaseQuestionDiffSyncBtn").classList.remove("hide");
-    startRealtimeCloudSync(user);\n    refreshFamilyPanel().catch(console.error);
+    startRealtimeCloudSync(user);
+    refreshFamilyPanel().catch(console.error);
   } else {
     status.textContent="未ログイン";
     email.textContent="";
