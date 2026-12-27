@@ -150,6 +150,14 @@
  .question-row-actions .btn{width:52px;min-height:42px}
 }
 
+
+/* Make selected quiz subjects unmistakable */
+.quiz-subject-button{display:flex;align-items:center;justify-content:center;gap:7px}
+.quiz-subject-button.active{background:#16845b!important;border-color:#116b49!important;color:#fff!important;box-shadow:0 0 0 2px #16845b35,0 3px 8px #123b2b26}
+.quiz-subject-button.active::before{content:"✓";display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;flex:0 0 20px;border-radius:50%;background:#fff;color:#116b49;font-size:14px;font-weight:900;line-height:1}
+.quiz-subject-button:not(.active){background:#fff;color:#344b63;border-color:#cbd6e2}
+.quiz-subject-button:not(.active):active{background:#edf4f8}
+
 </style>
 </head>
 <body>
