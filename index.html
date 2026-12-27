@@ -1227,36 +1227,37 @@ function renderStats(){
  const total=filtered.length,correct=filtered.filter(x=>x.correct).length;
  document.getElementById('attempts').textContent=total;
  document.getElementById('accuracy').textContent=total?Math.round(correct/total*100)+'%':'—';
- const subjectGroups=['理科','社会','国語','算数','その他'].map(subject=>{const a=filtered.filter(x=>x.subject===subject);return {name:subject,count:a.length,correct:a.filter(x=>x.correct).length}}).filter(x=>x.count>0);
+ const subjectGroups=['理科','社会','国語','算数','その他'].map(subject=>{const a=filtered.filter(x=>x.subject===subject);return {name:subject,count:a.length,correct:a.filter(x=>x.correct).length,wrong:a.filter(x=>!x.correct).length}}).filter(x=>x.count>0);
  const subjectMax=Math.max(1,...subjectGroups.map(x=>x.count));
- document.getElementById('subjectBreakdown').innerHTML=subjectGroups.length?subjectGroups.map(x=>'<div class="stats-breakdown-row"><div class="between"><span>'+esc(x.name)+'</span><strong>'+x.count+'問</strong></div><div class="muted small">正答数：'+x.correct+'問</div><div class="progress"><span style="width:'+(x.count/subjectMax*100)+'%"></span></div></div>').join(''):'<div class="empty">この期間の回答はありません。</div>';
+ document.getElementById('subjectBreakdown').innerHTML=subjectGroups.length?subjectGroups.map(x=>'<div class="stats-breakdown-row"><div class="between"><span>'+esc(x.name)+'</span><strong>'+x.count+'問</strong></div><div class="muted small">正答数：'+x.correct+'問 ／ 誤答数：'+x.wrong+'問</div><div class="progress"><span style="width:'+(x.count/subjectMax*100)+'%"></span></div></div>').join(''):'<div class="empty">この期間の回答はありません。</div>';
  const topicMap=new Map();
- filtered.forEach(x=>{const q=questions.find(item=>String(item.id)===String(x.questionId));const subject=x.subject||q?.subject||'その他';const unit=x.topic||q?.topic||x.unit||q?.unit||'単元未設定';const key=subject+'|||'+unit;const v=topicMap.get(key)||{count:0,correct:0};v.count++;if(x.correct)v.correct++;topicMap.set(key,v)});
- const topicGroups=Array.from(topicMap,([key,value])=>{const p=key.split('|||');return {subject:p[0],name:p.slice(1).join('|||'),count:value.count,correct:value.correct}}).sort((a,b)=>b.count-a.count);
+ filtered.forEach(x=>{const q=questions.find(item=>String(item.id)===String(x.questionId));const subject=x.subject||q?.subject||'その他';const unit=x.topic||q?.topic||x.unit||q?.unit||'単元未設定';const key=subject+'|||'+unit;const v=topicMap.get(key)||{count:0,correct:0,wrong:0};v.count++;if(x.correct)v.correct++;else v.wrong++;topicMap.set(key,v)});
+ const topicGroups=Array.from(topicMap,([key,value])=>{const p=key.split('|||');return {subject:p[0],name:p.slice(1).join('|||'),count:value.count,correct:value.correct,wrong:value.wrong}}).sort((a,b)=>b.count-a.count);
  const topicMax=Math.max(1,...topicGroups.map(x=>x.count));
- document.getElementById('topicBreakdown').innerHTML=topicGroups.length?topicGroups.slice(0,12).map(x=>'<div class="stats-breakdown-row"><div class="between"><span><span class="muted small">'+esc(x.subject)+'</span><br>'+esc(x.name)+'</span><strong>'+x.count+'問</strong></div><div class="muted small">正答数：'+x.correct+'問</div><div class="progress"><span style="width:'+(x.count/topicMax*100)+'%"></span></div></div>').join('')+(topicGroups.length>12?'<div class="muted small" style="margin-top:7px">ほか '+(topicGroups.length-12)+' 単元</div>':''):'<div class="empty">この期間の回答はありません。</div>';
+ document.getElementById('topicBreakdown').innerHTML=topicGroups.length?topicGroups.slice(0,12).map(x=>'<div class="stats-breakdown-row"><div class="between"><span><span class="muted small">'+esc(x.subject)+'</span><br>'+esc(x.name)+'</span><strong>'+x.count+'問</strong></div><div class="muted small">正答数：'+x.correct+'問 ／ 誤答数：'+x.wrong+'問</div><div class="progress"><span style="width:'+(x.count/topicMax*100)+'%"></span></div></div>').join('')+(topicGroups.length>12?'<div class="muted small" style="margin-top:7px">ほか '+(topicGroups.length-12)+' 単元</div>':''):'<div class="empty">この期間の回答はありません。</div>';
  const by=['理科','社会','国語','算数','その他'].map(s=>{const a=filtered.filter(x=>x.subject===s),n=a.filter(x=>x.correct).length;return '<div class="list-item"><div class="between"><strong>'+s+'</strong><strong>'+(a.length?Math.round(n/a.length*100)+'%':'—')+'</strong></div><div class="progress"><span style="width:'+(a.length?n/a.length*100:0)+'%"></span></div><div class="muted small">'+a.length+'回解答・'+n+'問正解</div></div>'}).join('');
  document.getElementById('subjectStats').innerHTML=by;
  const days=[];if(from&&to){let d=new Date(from);while(d<=to&&days.length<366){days.push(new Date(d));d.setDate(d.getDate()+1)}}else if(from){let d=new Date(from);for(let i=0;i<90;i++){days.push(new Date(d));d.setDate(d.getDate()+1)}}else{const min=filtered.length?new Date(Math.min(...filtered.map(x=>new Date(x.date||0).getTime()))):now;min.setHours(0,0,0,0);let d=new Date(min);while(d<=now&&days.length<366){days.push(new Date(d));d.setDate(d.getDate()+1)}}
- const subjects=['理科','社会','国語','算数','その他'],labels=days.map(d=>(d.getMonth()+1)+'/'+d.getDate()),daily=subjects.map(subject=>days.map(d=>{const key=d.toLocaleDateString('sv-SE');const a=filtered.filter(x=>x.subject===subject&&new Date(x.date||0).toLocaleDateString('sv-SE')===key);return {n:a.length,rate:a.length?Math.round(a.filter(x=>x.correct).length/a.length*100):null}}));
+ const subjects=['理科','社会','国語','算数','その他'],labels=days.map(d=>(d.getMonth()+1)+'/'+d.getDate()),daily=subjects.map(subject=>days.map(d=>{const key=d.toLocaleDateString('sv-SE');const a=filtered.filter(x=>x.subject===subject&&new Date(x.date||0).toLocaleDateString('sv-SE')===key),correct=a.filter(x=>x.correct).length;return {n:a.length,correct,wrong:a.length-correct,rate:a.length?Math.round(correct/a.length*100):null}}));
  function lineSvg(){const W=680,H=220,L=38,R=12,T=12,B=35,innerW=W-L-R,innerH=H-T-B;let grid=[0,25,50,75,100].map(v=>'<line x1="'+L+'" y1="'+(T+innerH*(1-v/100))+'" x2="'+(W-R)+'" y2="'+(T+innerH*(1-v/100))+'" stroke="#dce4ed"/><text x="'+(L-7)+'" y="'+(T+innerH*(1-v/100)+4)+'" text-anchor="end" font-size="10" fill="#718096">'+v+'</text>').join('');let colors=['#2876b8','#e08a32','#16845b','#8755b5','#64748b'];let paths=daily.map((arr,j)=>{let pts=arr.map((v,i)=>v.rate===null?null:(L+(days.length<2?innerW/2:i*innerW/(days.length-1)))+','+(T+innerH*(1-v.rate/100))).filter(Boolean);return pts.length?'<polyline fill="none" stroke="'+colors[j]+'" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+pts.join(' ')+'"/>':''}).join('');let dots=daily.map((arr,j)=>arr.map((v,i)=>v.rate===null?'':'<circle cx="'+(L+(days.length<2?innerW/2:i*innerW/(days.length-1)))+'" cy="'+(T+innerH*(1-v.rate/100))+'" r="3.5" fill="'+colors[j]+'"/>').join('')).join('');return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="日別正答率グラフ" style="width:100%;height:auto">'+grid+paths+dots+labels.map((x,i)=>i%Math.max(1,Math.ceil(labels.length/7))===0?'<text x="'+(L+(days.length<2?innerW/2:i*innerW/(days.length-1)))+'" y="'+(H-10)+'" text-anchor="middle" font-size="10" fill="#718096">'+x+'</text>':'').join('')+'</svg><div class="row">'+subjects.map((s,i)=>'<span style="color:'+colors[i]+'">● '+s+'</span>').join('')+'</div>'}
  function barSvg(){
   const W=900,H=260,L=48,R=16,T=18,B=42,iw=W-L-R,ih=H-T-B,step=iw/Math.max(1,days.length);
-  const totals=days.map((_,i)=>daily.reduce((sum,arr)=>sum+arr[i].n,0));
+  const correctTotals=days.map((_,i)=>daily.reduce((sum,arr)=>sum+arr[i].correct,0));
+  const wrongTotals=days.map((_,i)=>daily.reduce((sum,arr)=>sum+arr[i].wrong,0));
+  const totals=days.map((_,i)=>correctTotals[i]+wrongTotals[i]);
   const max=Math.max(5,Math.ceil(Math.max(0,...totals)/5)*5);
-  const colors=['#2876b8','#e08a32','#16845b','#8755b5','#64748b'];
+  const correctColor='#16845b',wrongColor='#c44747';
   const bw=Math.max(3,Math.min(24,step*.68));
   let grid=[0,Math.ceil(max/2),max].map(v=>'<line x1="'+L+'" y1="'+(T+ih*(1-v/max))+'" x2="'+(W-R)+'" y2="'+(T+ih*(1-v/max))+'" stroke="#dce4ed"/><text x="'+(L-8)+'" y="'+(T+ih*(1-v/max)+4)+'" text-anchor="end" font-size="11" fill="#718096">'+v+'</text>').join('');
   let bars=days.map((day,i)=>{
-   let stack=0,x=L+(i+.5)*step-bw/2;
-   return daily.map((arr,j)=>{
-    const n=arr[i].n;if(!n)return '';
-    const h=n/max*ih,y=T+ih-(stack+n)/max*ih;stack+=n;
-    return '<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+h+'" fill="'+colors[j]+'"><title>'+labels[i]+' '+subjects[j]+'：'+n+'問</title></rect>';
-   }).join('');
+   const x=L+(i+.5)*step-bw/2,correct=correctTotals[i],wrong=wrongTotals[i];
+   const correctH=correct/max*ih,wrongH=wrong/max*ih;
+   const correctY=T+ih-correctH,wrongY=correctY-wrongH;
+   return (correct?'<rect x="'+x+'" y="'+correctY+'" width="'+bw+'" height="'+correctH+'" fill="'+correctColor+'"><title>'+labels[i]+' 正答：'+correct+'問</title></rect>':'')+
+    (wrong?'<rect x="'+x+'" y="'+wrongY+'" width="'+bw+'" height="'+wrongH+'" fill="'+wrongColor+'"><title>'+labels[i]+' 誤答：'+wrong+'問</title></rect>':'');
   }).join('');
   let totalLabels=totals.map((n,i)=>n?'<text x="'+(L+(i+.5)*step)+'" y="'+(T+ih-n/max*ih-5)+'" text-anchor="middle" font-size="10" fill="#526174">'+n+'</text>':'').join('');
-  return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="科目別の日別回答数の縦積み棒グラフ" style="width:100%;height:auto">'+grid+'<line x1="'+L+'" y1="'+(T+ih)+'" x2="'+(W-R)+'" y2="'+(T+ih)+'" stroke="#aab7c5"/>'+bars+totalLabels+labels.map((v,i)=>i%Math.max(1,Math.ceil(labels.length/10))===0?'<text x="'+(L+(i+.5)*step)+'" y="'+(H-12)+'" text-anchor="middle" font-size="11" fill="#718096">'+v+'</text>':'').join('')+'</svg><div class="row">'+subjects.map((name,i)=>'<span style="color:'+colors[i]+'">● '+name+'</span>').join('')+'</div>';
+  return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="日別の正答数と誤答数の積み上げ棒グラフ" style="width:100%;height:auto">'+grid+'<line x1="'+L+'" y1="'+(T+ih)+'" x2="'+(W-R)+'" y2="'+(T+ih)+'" stroke="#aab7c5"/>'+bars+totalLabels+labels.map((v,i)=>i%Math.max(1,Math.ceil(labels.length/10))===0?'<text x="'+(L+(i+.5)*step)+'" y="'+(H-12)+'" text-anchor="middle" font-size="11" fill="#718096">'+v+'</text>':'').join('')+'</svg><div class="row"><span style="color:'+correctColor+'">● 正答数</span><span style="color:'+wrongColor+'">● 誤答数</span></div>';
  }
  document.getElementById('accuracyChart').innerHTML=days.length?lineSvg():'データがありません。';document.getElementById('countChart').innerHTML=days.length?barSvg():'データがありません。';
  const recent=filtered.slice().sort((a,b)=>new Date(b.date||0)-new Date(a.date||0)).slice(0,30);
