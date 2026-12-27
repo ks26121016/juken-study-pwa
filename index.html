@@ -143,7 +143,7 @@
 
 
 <nav class="tabs" aria-label="メインメニュー">
-<button class="tab active" data-tab="home">ホーム</button><button class="tab" data-tab="quiz">問題演習</button><button class="tab" data-tab="manage">問題管理</button><button class="tab" data-tab="stats">学習記録</button>
+<button class="tab active" data-tab="home">ホーム</button><button class="tab" data-tab="quiz">問題演習</button><button class="tab" data-tab="manage">問題管理</button><button class="tab" data-tab="data">データ管理</button><button class="tab" data-tab="stats">学習記録</button>
 </nav>
 <main class="main">
 <section id="home" class="panel active">
@@ -188,6 +188,33 @@
 </section>
 <section id="manage" class="panel">
 <div class="between"><div><h1 style="font-size:22px;margin:0">問題管理</h1><div class="muted">問題を追加・編集・削除できます。</div></div><button class="btn" onclick="newQuestion()">＋ 問題追加</button></div>
+<div id="editorHome"></div>
+<div id="editor" class="card hide" style="margin-top:14px">
+<h3 id="editorTitle" style="margin-top:0">問題を追加</h3><div class="editor-hint">この画面で問題の内容・画像を編集できます</div>
+<input type="hidden" id="editId">
+<div class="grid"><div class="field"><label>科目</label><select id="fSubject"><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></div><div class="field"><label>学年</label><select id="fGrade"><option value="小4">小4</option><option value="小5">小5</option><option value="小6">小6</option></select></div></div><div class="grid"><div class="field"><label>回・区分</label><input id="fSession" placeholder="例：第17回、同期テスト、総合回"></div><div class="field"><label>単元</label><input id="fTopic" placeholder="例：水溶液"></div></div>
+<div class="field"><label>回答形式</label><select id="fQuestionType" onchange="toggleOptionsField()"><option value="word">単語・記述で回答</option><option value="choice">選択肢から1つ選ぶ</option><option value="multi_choice">選択肢から複数選ぶ</option></select><div class="muted small">複数選択の正解は「正解」欄に | 区切りで入力します。</div></div>
+<div class="field"><label>問題</label><textarea id="fQuestion" placeholder="例：水に溶けたとき、電流を通す物質を何という？"></textarea></div><div class="field"><label>問題画像（任意）</label><input id="fImage" type="file" accept="image/*" onchange="previewQuestionImage()"><div class="muted small">写真・グラフ・図を追加できます（15MB以下）。</div><div id="fImagePreview" class="row" style="align-items:center;margin-top:8px"></div><button type="button" class="btn ghost small hide" id="removeImageBtn" onclick="removeQuestionImage()">画像を削除</button></div>
+<div class="field" id="optionsField"><label>選択肢（選択問題の場合・1行に1つ）</label><textarea id="fOptions" placeholder="選択肢を1行に1つずつ入力"></textarea></div>
+<div class="field"><label>正解</label><textarea id="fAnswer" placeholder="例：電解質"></textarea></div>
+<div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
+<div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
+</div>
+<div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label class="filter-status">学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
+<div class="card" style="margin:10px 0;padding:12px">
+<div class="between"><strong>一括削除</strong><span id="selectedQuestionCount" class="muted small">0問選択中</span></div>
+<div class="row" style="margin-top:9px">
+<button class="btn ghost small" onclick="selectVisibleQuestions(true)">表示中をすべて選択</button>
+<button class="btn ghost small" onclick="selectVisibleQuestions(false)">選択解除</button>
+<button class="btn danger small" onclick="deleteSelectedQuestions()">選択した問題を削除</button>
+</div>
+<div class="muted small" style="margin-top:7px">検索・科目フィルターで絞り込んでから選択すると、テストデータだけをまとめて削除できます。</div>
+</div>
+<div id="questionList" class="card"><div class="empty">まだ問題がありません。</div></div>
+
+</section>
+<section id="data" class="panel">
+<div><h1 style="font-size:22px;margin:0">データ管理</h1><div class="muted">問題データの一括登録・更新・書き出し・バックアップを行います。</div></div>
 <div class="section-title">問題データの入出力</div>
 <div class="card">
 <p class="muted">JSONは問題と学習記録のバックアップ用、CSVはスプレッドシートから問題を一括登録するために使います。</p>
@@ -264,29 +291,6 @@
 </div>
 <div class="muted small" style="margin-top:7px">※読み込みは既存データに追加します。同じ科目・単元・問題・答えの組み合わせは重複登録しません。</div>
 </div>
-<div id="editorHome"></div>
-<div id="editor" class="card hide" style="margin-top:14px">
-<h3 id="editorTitle" style="margin-top:0">問題を追加</h3><div class="editor-hint">この画面で問題の内容・画像を編集できます</div>
-<input type="hidden" id="editId">
-<div class="grid"><div class="field"><label>科目</label><select id="fSubject"><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></div><div class="field"><label>学年</label><select id="fGrade"><option value="小4">小4</option><option value="小5">小5</option><option value="小6">小6</option></select></div></div><div class="grid"><div class="field"><label>回・区分</label><input id="fSession" placeholder="例：第17回、同期テスト、総合回"></div><div class="field"><label>単元</label><input id="fTopic" placeholder="例：水溶液"></div></div>
-<div class="field"><label>回答形式</label><select id="fQuestionType" onchange="toggleOptionsField()"><option value="word">単語・記述で回答</option><option value="choice">選択肢から1つ選ぶ</option><option value="multi_choice">選択肢から複数選ぶ</option></select><div class="muted small">複数選択の正解は「正解」欄に | 区切りで入力します。</div></div>
-<div class="field"><label>問題</label><textarea id="fQuestion" placeholder="例：水に溶けたとき、電流を通す物質を何という？"></textarea></div><div class="field"><label>問題画像（任意）</label><input id="fImage" type="file" accept="image/*" onchange="previewQuestionImage()"><div class="muted small">写真・グラフ・図を追加できます（15MB以下）。</div><div id="fImagePreview" class="row" style="align-items:center;margin-top:8px"></div><button type="button" class="btn ghost small hide" id="removeImageBtn" onclick="removeQuestionImage()">画像を削除</button></div>
-<div class="field" id="optionsField"><label>選択肢（選択問題の場合・1行に1つ）</label><textarea id="fOptions" placeholder="選択肢を1行に1つずつ入力"></textarea></div>
-<div class="field"><label>正解</label><textarea id="fAnswer" placeholder="例：電解質"></textarea></div>
-<div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
-<div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
-</div>
-<div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label class="filter-status">学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
-<div class="card" style="margin:10px 0;padding:12px">
-<div class="between"><strong>一括削除</strong><span id="selectedQuestionCount" class="muted small">0問選択中</span></div>
-<div class="row" style="margin-top:9px">
-<button class="btn ghost small" onclick="selectVisibleQuestions(true)">表示中をすべて選択</button>
-<button class="btn ghost small" onclick="selectVisibleQuestions(false)">選択解除</button>
-<button class="btn danger small" onclick="deleteSelectedQuestions()">選択した問題を削除</button>
-</div>
-<div class="muted small" style="margin-top:7px">検索・科目フィルターで絞り込んでから選択すると、テストデータだけをまとめて削除できます。</div>
-</div>
-<div id="questionList" class="card"><div class="empty">まだ問題がありません。</div></div>
 
 </section>
 <section id="stats" class="panel">
