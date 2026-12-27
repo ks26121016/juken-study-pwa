@@ -341,6 +341,7 @@ firebaseAuth.onAuthStateChanged(user => {
     login.classList.add("hide");
     logout.classList.remove("hide");
     document.getElementById("firebaseQuestionDiffSyncBtn").classList.remove("hide");
+    document.getElementById("pcAuthoritativeSyncBtn").classList.remove("hide");
     startRealtimeCloudSync(user);
     refreshFamilyPanel().catch(console.error);
   } else {
@@ -349,6 +350,7 @@ firebaseAuth.onAuthStateChanged(user => {
     login.classList.remove("hide");
     logout.classList.add("hide");
     document.getElementById("firebaseQuestionDiffSyncBtn").classList.add("hide");
+    document.getElementById("pcAuthoritativeSyncBtn").classList.add("hide");
   }
 });
 </script>
