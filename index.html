@@ -474,6 +474,7 @@ function mergeCloudSnapshot(col,docs,isInitial){
  if(changed||isInitial){
   if(col==="questions")questions=merged;else logs=merged;
   localStorage.setItem(col==="questions"?KEY:LOG,JSON.stringify(merged));
+  syncBaseline[col]=syncItemMap(merged);
  }
  return changed||isInitial;
 }
@@ -534,13 +535,13 @@ function startRealtimeCloudSync(user){
    const first=!ready[col];
    cloudApplying=true;
    try{
-    mergeCloudSnapshot(col,docs,first);
+    const didMerge=mergeCloudSnapshot(col,docs,first);
     cloudRemoteData[col]=new Map(docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
     ready[col]=true;
+    if(didMerge)syncSaveLocal();
     if(ready.questions&&ready.logs){
      cloudSyncReady=true;
-     syncBaseline={questions:syncItemMap(questions),logs:syncItemMap(logs)};
-     if(first||initial[col]){syncSaveLocal();initial[col]=false}
+     if(first||initial[col]){initial[col]=false}
      if(status)status.textContent="クラウド同期中";
      refreshDeltaSyncButton();
      scheduleCloudPush();
