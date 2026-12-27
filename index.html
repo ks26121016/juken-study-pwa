@@ -568,6 +568,18 @@ async function syncQuestionDifferencesBothWays(){
 document.getElementById("firebaseQuestionDiffSyncBtn").addEventListener("click",syncQuestionDifferencesBothWays);
  document.getElementById("firebaseConflictReviewBtn").classList.remove("hide");
 
+function conflictValue(value){
+ if(value===undefined)return "（項目なし）";
+ if(value===null)return "（空）";
+ if(Array.isArray(value))return value.length?value.map(String).join("、"):"（空）";
+ if(typeof value==="object")return JSON.stringify(value);
+ return String(value)===""?"（空）":String(value);
+}
+function getQuestionFieldDifferences(local,cloud){
+ const ignored=new Set(["_syncUpdatedAt","id"]);
+ const keys=[...new Set([...Object.keys(local||{}),...Object.keys(cloud||{})])].filter(k=>!ignored.has(k)).sort();
+ return keys.filter(k=>JSON.stringify(local?.[k])!==JSON.stringify(cloud?.[k])).map(k=>({key:k,label:({subject:"科目",grade:"学年",session:"回",topic:"単元",unit:"分類",questionType:"回答形式",options:"選択肢",question:"問題文",answer:"正解",explanation:"解説",wrong:"間違い回数",attempts:"解答回数",correct:"正解回数",updatedAt:"更新日時",hasImage:"画像"})[k]||k,local:conflictValue(local?.[k]),cloud:conflictValue(cloud?.[k])}));
+}
 async function reviewQuestionConflicts(){
  const user=firebaseAuth.currentUser,status=document.getElementById("firebaseConflictStatus"),panel=document.getElementById("firebaseConflictPanel"),list=document.getElementById("firebaseConflictList"),button=document.getElementById("firebaseConflictReviewBtn");
  if(!user){if(status)status.textContent="Googleログインが必要です。";return}
@@ -583,11 +595,14 @@ async function reviewQuestionConflicts(){
    const l=local.get(id),c=remote.get(id);
    if(!l||!c||c._deleted||cloudSame(l,c))continue;
    const lt=Number(l.updatedAt||l._syncUpdatedAt||0),rt=Number(c.updatedAt||c._syncUpdatedAt||0);
-   if(!(lt>0&&rt>0&&lt!==rt))conflicts.push({id,local:l,cloud:c});
+   if(!(lt>0&&rt>0&&lt!==rt)){
+    const differences=getQuestionFieldDifferences(l,c);
+    if(differences.length)conflicts.push({id,local:l,cloud:c,differences});
+   }
   }
   if(!conflicts.length){status.textContent="現在、解消が必要な競合はありません。";list.innerHTML='<div class="muted small">競合はありません。</div>';return}
-  status.textContent=conflicts.length+"問の競合があります。内容を比較して採用する方を選んでください。";
-  list.innerHTML=conflicts.map(x=>'<div class="card" style="margin-top:10px;padding:12px"><div class="muted small">ID：'+esc(x.id)+'</div><div style="margin-top:8px"><strong>この端末</strong><div class="small">問題：'+esc(x.local.question||"")+'<br>正解：'+esc(x.local.answer||"")+'</div></div><div style="margin-top:8px"><strong>クラウド</strong><div class="small">問題：'+esc(x.cloud.question||"")+'<br>正解：'+esc(x.cloud.answer||"")+'</div></div><div class="row" style="margin-top:10px"><button class="btn small" onclick="resolveQuestionConflict(\''+esc(x.id)+'\',\'local\')">この端末の内容を採用</button><button class="btn secondary small" onclick="resolveQuestionConflict(\''+esc(x.id)+'\',\'cloud\')">クラウドの内容を採用</button></div></div>').join("");
+  status.textContent=conflicts.length+"問の競合があります。差分のある項目だけを表示しています。";
+  list.innerHTML=conflicts.map(x=>'<div class="card" style="margin-top:10px;padding:12px"><div class="between"><strong>問題ID：'+esc(x.id)+'</strong><span class="pill">'+x.differences.length+'項目に差分</span></div>'+x.differences.map(d=>'<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><strong>'+esc(d.label)+'</strong><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:5px"><div class="small"><span class="muted">この端末</span><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.local)+'</div></div><div class="small"><span class="muted">クラウド</span><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.cloud)+'</div></div></div></div>').join("")+'<div class="row" style="margin-top:12px"><button class="btn small" onclick="resolveQuestionConflict(\''+esc(x.id)+'\',\'local\')">この端末の内容を採用</button><button class="btn secondary small" onclick="resolveQuestionConflict(\''+esc(x.id)+'\',\'cloud\')">クラウドの内容を採用</button></div></div>').join("");
  }catch(error){status.textContent="競合確認エラー："+(error.message||error)}
  finally{button.disabled=false}
 }
@@ -613,6 +628,7 @@ async function resolveQuestionConflict(id,choice){
   status.textContent="競合を解消しました。";await reviewQuestionConflicts();
  }catch(error){status.textContent="解消できませんでした："+(error.message||error)}
 }
+
 document.getElementById("firebaseConflictReviewBtn").addEventListener("click",reviewQuestionConflicts);
 
 
