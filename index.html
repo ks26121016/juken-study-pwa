@@ -124,17 +124,7 @@
 </div>
 <div id="firebaseConflictPanel" class="hide" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><strong>競合した問題</strong><div id="firebaseConflictStatus" class="muted small" style="margin:6px 0">未確認</div><div class="row" style="gap:8px;margin:8px 0"><button type="button" class="btn secondary small" id="applyCheckedCloudConflictsBtn" onclick="applyCheckedCloudConflicts()">チェックした問題にクラウドの内容を採用</button></div><div id="firebaseConflictList"></div></div>
 </section>
-<section id="familySharePanel" class="card" style="margin:10px 12px 0;padding:12px 14px">
- <div class="between" style="align-items:center"><strong>家族で共有</strong><span id="familyShareState" class="pill">未設定</span></div>
- <p class="muted small" style="margin:7px 0">家族コードで別のGoogleアカウントを招待し、問題・学習履歴を共有します。</p>
- <div id="familyShareActions" class="row">
-  <button type="button" class="btn secondary small" id="createFamilyBtn" onclick="createFamilySpace()">家族を作成</button>
-  <button type="button" class="btn ghost small" id="issueFamilyInviteBtn" onclick="issueFamilyInvite()" disabled>招待コードを発行</button>
- </div>
- <div class="row" style="margin-top:8px"><input id="familyInviteInput" inputmode="text" autocomplete="off" maxlength="12" placeholder="招待コードを入力" style="flex:1;min-width:130px;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn small" id="joinFamilyBtn" onclick="joinFamilySpace()">家族に参加</button></div>
- <div id="familyInviteOutput" class="notice hide" style="margin-top:9px"></div>
- <div id="familyShareMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">Googleログイン後に利用できます。</div>
-</section>
+
 
 <nav class="tabs" aria-label="メインメニュー">
 <button class="tab active" data-tab="home">ホーム</button><button class="tab" data-tab="quiz">問題演習</button><button class="tab" data-tab="manage">問題管理</button><button class="tab" data-tab="stats">学習記録</button>
@@ -148,6 +138,17 @@
 <div class="card"><div class="between"><strong>過去7日間の学習状況</strong><span id="weeklyReviewTotal" class="muted small">0問</span></div><div id="weeklyReviewDays" class="weekly-review-days" aria-live="polite"></div><div id="weeklyReviewSummary" class="muted small" style="margin-top:9px">学習記録はまだありません。</div></div>
 <div class="section-title">すぐに学習する</div>
 <div class="grid" id="homeSubjectCards"></div>
+<section id="familySharePanel" class="card" style="margin:22px 0 0;padding:12px 14px">
+ <div class="between" style="align-items:center"><strong>家族で共有</strong><span id="familyShareState" class="pill">未設定</span></div>
+ <p class="muted small" style="margin:7px 0">家族コードで別のGoogleアカウントを招待し、問題・学習履歴を共有します。</p>
+ <div id="familyShareActions" class="row">
+  <button type="button" class="btn secondary small" id="createFamilyBtn" onclick="createFamilySpace()">家族を作成</button>
+  <button type="button" class="btn ghost small" id="issueFamilyInviteBtn" onclick="issueFamilyInvite()" disabled>招待コードを発行</button>
+ </div>
+ <div class="row" style="margin-top:8px"><input id="familyInviteInput" inputmode="text" autocomplete="off" maxlength="12" placeholder="招待コードを入力" style="flex:1;min-width:130px;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn small" id="joinFamilyBtn" onclick="joinFamilySpace()">家族に参加</button></div>
+ <div id="familyInviteOutput" class="notice hide" style="margin-top:9px"></div>
+ <div id="familyShareMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">Googleログイン後に利用できます。</div>
+</section>
 </section>
 <section id="quiz" class="panel">
 <div class="between"><div><h1 style="font-size:22px;margin:0">問題演習</h1><div class="muted" id="quizMeta">出題条件を選んでください。</div></div><button class="btn ghost" onclick="returnToQuizSetup()">戻る</button></div>
