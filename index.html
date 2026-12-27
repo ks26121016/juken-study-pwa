@@ -65,11 +65,12 @@
 #firebaseAuthPanel.hide{display:none!important}
 #firebaseAuthPanel #firebaseDiagnosticStatus{font-size:11px!important;padding:7px!important}
 @media(max-width:600px){
- #firebaseAuthPanel{margin:6px 10px 0!important;padding:7px 9px!important}
- #firebaseAuthPanel>.between{gap:7px}
- #firebaseAuthPanel>.between>div:first-child{flex-basis:125px}
- #firebaseAuthPanel>.between>.row{gap:4px}
- #firebaseAuthPanel button{min-height:28px;padding:4px 6px;font-size:10px}
+ #firebaseAuthPanel{margin:6px 10px 0!important;padding:10px 12px!important}
+ #firebaseAuthPanel>.between{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:9px;width:100%}
+ #firebaseAuthPanel>.between>div:first-child{display:block;flex:0 0 auto;width:100%;min-width:0;max-width:100%}
+ #firebaseAuthPanel #firebaseAuthStatus,#firebaseAuthPanel #firebaseUserEmail,#firebaseAuthPanel #firebaseCloudStatus{display:block;width:100%;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+ #firebaseAuthPanel>.between>.row{display:flex;flex:0 0 auto;flex-direction:row;flex-wrap:wrap;align-items:stretch;justify-content:flex-start;gap:6px;width:100%;min-width:0}
+ #firebaseAuthPanel button{display:block;flex:1 1 100%;width:100%;max-width:100%;min-height:38px;padding:8px 10px;font-size:12px;line-height:1.35;white-space:normal;overflow-wrap:break-word;word-break:normal;text-align:center}
 }
 #editor #fAnswer{min-height:58px;height:58px}
 #editor #fExplanation{min-height:180px}
