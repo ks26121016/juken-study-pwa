@@ -128,7 +128,29 @@
 #stats .stats-stacked-track .stats-correct{background:#16845b}
 #stats .stats-stacked-track .stats-wrong{background:#c44747}
 @media(max-width:600px){#stats .stats-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px;}#stats .stats-kpis .card{padding:12px 10px;}#stats .stats-breakdown-grid{grid-template-columns:1fr;gap:18px;}}
-\n/* Quiz subject selection buttons */\n.quiz-subject-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}\n.quiz-subject-button{min-height:46px;padding:9px 10px;border:1px solid #cbd6e2;border-radius:11px;background:#fff;color:#344b63;font-weight:750;font-size:14px}\n.quiz-subject-button.active{background:var(--navy);border-color:var(--navy);color:#fff;box-shadow:0 2px 6px #173b6726}\n.quiz-subject-button:focus-visible{outline:3px solid #8db8e0;outline-offset:2px}\n@media(max-width:360px){.quiz-subject-buttons{gap:6px}.quiz-subject-button{min-height:42px;padding:8px 5px;font-size:13px}}\n</style>
+\n/* Quiz subject selection buttons */\n.quiz-subject-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}\n.quiz-subject-button{min-height:46px;padding:9px 10px;border:1px solid #cbd6e2;border-radius:11px;background:#fff;color:#344b63;font-weight:750;font-size:14px}\n.quiz-subject-button.active{background:var(--navy);border-color:var(--navy);color:#fff;box-shadow:0 2px 6px #173b6726}\n.quiz-subject-button:focus-visible{outline:3px solid #8db8e0;outline-offset:2px}\n@media(max-width:360px){.quiz-subject-buttons{gap:6px}.quiz-subject-button{min-height:42px;padding:8px 5px;font-size:13px}}\n
+/* Larger touch targets for easier operation */
+.btn{min-height:48px;padding:13px 18px}
+.quiz-subject-button{min-height:54px;padding:12px 12px;font-size:15px}
+.quiz-session-option{min-height:46px;padding:9px 11px;font-size:14px!important}
+.quiz-session-actions .btn{min-height:40px;padding:8px 12px;font-size:13px}
+#homeSubjectCards .btn{min-height:44px;padding:10px 12px;font-size:14px}
+.question-row-actions .btn{min-height:40px;padding:8px 10px;font-size:12px}
+@media(max-width:600px){
+ .btn{min-height:50px;padding:12px 15px}
+ .quiz-subject-button{min-height:56px;padding:12px 8px;font-size:15px}
+ .quiz-session-option{min-height:44px;padding:8px 8px;font-size:13px!important}
+ .quiz-session-actions .btn{min-height:40px;padding:7px 10px}
+ #homeSubjectCards .btn{min-height:44px;padding:9px 10px}
+ .question-row-actions .btn{width:58px;min-height:42px;padding:8px 6px;font-size:12px}
+ #quizArea>.between button{min-height:44px}
+}
+@media(max-width:360px){
+ .quiz-subject-button{min-height:52px}
+ .question-row-actions .btn{width:52px;min-height:42px}
+}
+
+</style>
 </head>
 <body>
 <div class="app">
@@ -1160,33 +1182,52 @@ function getQuestionSession(q){
  const parts=raw.split(/[・／|]/).map(x=>x.trim()).filter(Boolean);const gi=parts.findIndex(x=>/(?:小学|小)\s*\d+|\d+\s*年/.test(x));return gi>=0&&parts[gi+1]?normalizeSessionLabel(parts[gi+1]):'';
 }
 function getQuestionTopic(q){if(q.topic)return q.topic;const p=String(q.unit||'').split(/[・／|]/).map(x=>x.trim()).filter(Boolean);return p.length>=3?p.slice(2).join('・'):p.length===1?p[0]:'';}
+let selectedQuizSubjects=['すべて'];
+function quizSubjectMatches(q){return selectedQuizSubjects.includes('すべて')||selectedQuizSubjects.includes(q.subject)}
+function quizSubjectLabel(){return selectedQuizSubjects.includes('すべて')?'全科目':selectedQuizSubjects.join('・')}
 function setQuizSubject(subject){
- const el=document.getElementById('quizSubject');if(!el)return;
- el.value=subject;
- document.querySelectorAll('.quiz-subject-button').forEach(button=>{const active=button.dataset.subject===subject;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false')});
- renderQuizSessionFilters(true);
+ if(subject==='すべて'){selectedQuizSubjects=['すべて']}
+ else{
+  selectedQuizSubjects=selectedQuizSubjects.filter(x=>x!=='すべて');
+  if(selectedQuizSubjects.includes(subject))selectedQuizSubjects=selectedQuizSubjects.filter(x=>x!==subject);
+  else selectedQuizSubjects.push(subject);
+  if(!selectedQuizSubjects.length)selectedQuizSubjects=['すべて'];
+ }
+ const el=document.getElementById('quizSubject');if(el)el.value=selectedQuizSubjects.length===1?selectedQuizSubjects[0]:'複数';
+ syncQuizSubjectButtons();renderQuizSessionFilters(true);
 }
-function syncQuizSubjectButtons(){const subject=document.getElementById('quizSubject')?.value||'すべて';document.querySelectorAll('.quiz-subject-button').forEach(button=>{const active=button.dataset.subject===subject;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false')})}
+function setQuizSubjects(subjects){
+ selectedQuizSubjects=Array.isArray(subjects)&&subjects.length?subjects.slice():['すべて'];
+ if(selectedQuizSubjects.includes('すべて'))selectedQuizSubjects=['すべて'];
+ const el=document.getElementById('quizSubject');if(el)el.value=selectedQuizSubjects.length===1?selectedQuizSubjects[0]:'複数';
+ syncQuizSubjectButtons();
+}
+function syncQuizSubjectButtons(){
+ document.querySelectorAll('.quiz-subject-button').forEach(button=>{
+  const subject=button.dataset.subject,active=subject==='すべて'?selectedQuizSubjects.includes('すべて'):selectedQuizSubjects.includes(subject);
+  button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false');
+ });
+}
 function renderQuizSessionFilters(reset=false){
  const gradeEl=document.getElementById('quizGrade');if(!gradeEl)return;
- const currentGrade=gradeEl.value||'all',subject=document.getElementById('quizSubject').value;
+ const currentGrade=gradeEl.value||'all';
  const grades=['小4','小5','小6'];
  gradeEl.innerHTML='<option value="all">すべての学年</option>'+grades.map(g=>'<option value="'+g+'">'+g+'</option>').join('');
  gradeEl.value=grades.includes(currentGrade)?currentGrade:'all';
  const grade=gradeEl.value;
- const matching=questions.filter(q=>(subject==='すべて'||q.subject===subject)&&(grade==='all'||getQuestionGrade(q)===grade));
+ const matching=questions.filter(q=>quizSubjectMatches(q)&&(grade==='all'||getQuestionGrade(q)===grade));
  const sessions=[...new Set(matching.map(getQuestionSession).filter(Boolean))].sort((a,b)=>Number(a.match(/\\d+/)?.[0]||0)-Number(b.match(/\\d+/)?.[0]||0)||a.localeCompare(b,'ja'));
  const box=document.getElementById('quizSessions');
  const previous=new Set([...box.querySelectorAll('input:checked')].map(x=>x.value));
  box.innerHTML=sessions.map(v=>'<label class="quiz-session-option"><input type="checkbox" class="quiz-session-check" value="'+esc(v)+'" onchange="renderQuizTopicFilter()" '+(reset||previous.size===0||previous.has(v)?'checked':'')+'><span>'+esc(v)+'</span></label>').join('');
- document.getElementById('quizSessionHint').textContent=sessions.length?'対象：'+(subject==='すべて'?'全科目':subject)+'・'+(grade==='all'?'全学年':grade)+' ／ チェックした回を出題します。':'選択した科目・学年に登録された回はありません。';
+ document.getElementById('quizSessionHint').textContent=sessions.length?'対象：'+quizSubjectLabel()+'・'+(grade==='all'?'全学年':grade)+' ／ チェックした回を出題します。':'選択した科目・学年に登録された回はありません。';
  renderQuizTopicFilter();
 }
 function renderQuizTopicFilter(){
  const el=document.getElementById('quizTopic');if(!el)return;
- const previous=el.value||'all',subject=document.getElementById('quizSubject').value,grade=document.getElementById('quizGrade').value;
+ const previous=el.value||'all',grade=document.getElementById('quizGrade').value;
  const checks=[...document.querySelectorAll('.quiz-session-check')],sessions=checks.filter(x=>x.checked).map(x=>x.value),allSessions=checks.length===0||sessions.length===checks.length;
- const topics=[...new Set(questions.filter(q=>(subject==='すべて'||q.subject===subject)&&(grade==='all'||getQuestionGrade(q)===grade)&&(allSessions||sessions.includes(getQuestionSession(q)))).map(getQuestionTopic).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'));
+ const topics=[...new Set(questions.filter(q=>quizSubjectMatches(q)&&(grade==='all'||getQuestionGrade(q)===grade)&&(allSessions||sessions.includes(getQuestionSession(q)))).map(getQuestionTopic).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja'));
  el.innerHTML='<option value="all">すべての単元</option>'+topics.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('');
  el.value=topics.includes(previous)?previous:'all';
 }
@@ -1198,7 +1239,7 @@ function returnToQuizSetup(){
  document.getElementById('quizMeta').textContent='出題条件を選んでください。';
  window.scrollTo({top:0,behavior:'smooth'});
 }
-function startQuiz(subject,scope){showTab('quiz');document.getElementById('quizSetup').classList.remove('hide');document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizSubject').value=subject;syncQuizSubjectButtons();document.getElementById('quizScope').value=scope;renderQuizSessionFilters(true)}
+function startQuiz(subject,scope){showTab('quiz');document.getElementById('quizSetup').classList.remove('hide');document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');setQuizSubjects([subject]);document.getElementById('quizScope').value=scope;renderQuizSessionFilters(true)}
 let lastQuizConditions=null;
 function startReviewFromLastSession(){
  if(!lastQuizConditions){startQuiz('すべて','review');return}
@@ -1216,11 +1257,11 @@ function startReviewFromLastSession(){
  renderQuizTopicFilter();document.getElementById('quizTopic').value=lastQuizConditions.topic||'all';
 }
 function beginQuiz(){
- const s=document.getElementById('quizSubject').value,grade=document.getElementById('quizGrade').value,topic=document.getElementById('quizTopic').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;
+ const grade=document.getElementById('quizGrade').value,topic=document.getElementById('quizTopic').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;
  const checks=[...document.querySelectorAll('.quiz-session-check')],selected=checks.filter(x=>x.checked).map(x=>x.value),allSessions=checks.length===0||selected.length===checks.length;
  if(checks.length&&selected.length===0){alert('出題する回を1つ以上選択してください。');return}
- lastQuizConditions={subject:s,grade,topic,sessions:selected.slice()};
- let pool=questions.filter(q=>(s==='すべて'||q.subject===s)&&(grade==='all'||getQuestionGrade(q)===grade)&&(allSessions||selected.includes(getQuestionSession(q)))&&(topic==='all'||getQuestionTopic(q)===topic)&&(scope==='all'||(scope==='review'?(q.wrong>0):isReviewDue(q))));
+ lastQuizConditions={subjects:selectedQuizSubjects.slice(),subject:selectedQuizSubjects.length===1?selectedQuizSubjects[0]:'複数',grade,topic,sessions:selected.slice()};
+ let pool=questions.filter(q=>quizSubjectMatches(q)&&(grade==='all'||getQuestionGrade(q)===grade)&&(allSessions||selected.includes(getQuestionSession(q)))&&(topic==='all'||getQuestionTopic(q)===topic)&&(scope==='all'||(scope==='review'?(q.wrong>0):isReviewDue(q))));
  if(!pool.length){alert('選択した条件に該当する問題がありません。学年・回・科目・出題範囲を確認してください。');return}
  pool=pool.sort(()=>Math.random()-.5);quizItems=count==='all'?pool:pool.slice(0,Number(count));quizIndex=0;quizCorrect=0;
  document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showQuestion();
