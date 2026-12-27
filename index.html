@@ -583,7 +583,7 @@ async function sendQueuedQuestionUpserts(){
  try{
   const base=cloudRootRef(user);
   for(const entry of items){
-   const data={...JSON.parse(JSON.stringify(entry.item)),_syncUpdatedAt:Date.now()};
+   const data={...JSON.parse(JSON.stringify(entry.item)),_deleted:false,_syncUpdatedAt:Date.now()};
    await base.collection("questions").doc(entry.id).set(data,{merge:true});
    const latest=loadSyncQueue();
    latest.questions.upsert=latest.questions.upsert.filter(id=>String(id)!==entry.id);
