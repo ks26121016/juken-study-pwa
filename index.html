@@ -1160,7 +1160,14 @@ function getQuestionSession(q){
  const parts=raw.split(/[・／|]/).map(x=>x.trim()).filter(Boolean);const gi=parts.findIndex(x=>/(?:小学|小)\s*\d+|\d+\s*年/.test(x));return gi>=0&&parts[gi+1]?normalizeSessionLabel(parts[gi+1]):'';
 }
 function getQuestionTopic(q){if(q.topic)return q.topic;const p=String(q.unit||'').split(/[・／|]/).map(x=>x.trim()).filter(Boolean);return p.length>=3?p.slice(2).join('・'):p.length===1?p[0]:'';}
-function setQuizSubject(subject){\n const el=document.getElementById('quizSubject');if(!el)return;\n el.value=subject;\n document.querySelectorAll('.quiz-subject-button').forEach(button=>{const active=button.dataset.subject===subject;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false')});\n renderQuizSessionFilters(true);\n}\nfunction syncQuizSubjectButtons(){const subject=document.getElementById('quizSubject')?.value||'すべて';document.querySelectorAll('.quiz-subject-button').forEach(button=>{const active=button.dataset.subject===subject;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false')})}\nfunction renderQuizSessionFilters(reset=false){
+function setQuizSubject(subject){
+ const el=document.getElementById('quizSubject');if(!el)return;
+ el.value=subject;
+ document.querySelectorAll('.quiz-subject-button').forEach(button=>{const active=button.dataset.subject===subject;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false')});
+ renderQuizSessionFilters(true);
+}
+function syncQuizSubjectButtons(){const subject=document.getElementById('quizSubject')?.value||'すべて';document.querySelectorAll('.quiz-subject-button').forEach(button=>{const active=button.dataset.subject===subject;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active?'true':'false')})}
+function renderQuizSessionFilters(reset=false){
  const gradeEl=document.getElementById('quizGrade');if(!gradeEl)return;
  const currentGrade=gradeEl.value||'all',subject=document.getElementById('quizSubject').value;
  const grades=['小4','小5','小6'];
