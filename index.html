@@ -55,17 +55,21 @@
  .between{gap:7px}
 }
 
-/* Firebase panel: robust in narrow split-screen / desktop-mode panes */
-#firebaseAuthPanel{display:block;min-width:0;width:auto;max-width:100%;overflow:hidden}
-#firebaseAuthPanel>.between{display:flex;flex-direction:column;align-items:stretch;gap:12px;min-width:0;width:100%}
-#firebaseAuthPanel>.between>div:first-child{display:block;flex:0 1 auto;width:100%;min-width:0;max-width:100%}
-#firebaseAuthPanel #firebaseAuthStatus,
-#firebaseAuthPanel #firebaseUserEmail,
-#firebaseAuthPanel #firebaseCloudStatus{display:block;width:100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.5}
-#firebaseAuthPanel>.between>.row{display:flex;flex:0 1 auto;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;width:100%;min-width:0}
-#firebaseAuthPanel button{display:block;width:100%;max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+/* Compact cloud sync panel; hidden while practicing */
+#firebaseAuthPanel{display:block;min-width:0;width:auto;max-width:100%;overflow:hidden;margin:8px 12px 0!important;padding:8px 12px!important}
+#firebaseAuthPanel>.between{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;min-width:0;width:100%}
+#firebaseAuthPanel>.between>div:first-child{display:block;flex:1 1 180px;width:auto;min-width:0;max-width:100%}
+#firebaseAuthPanel #firebaseAuthStatus,#firebaseAuthPanel #firebaseUserEmail,#firebaseAuthPanel #firebaseCloudStatus{display:block;width:100%;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35;font-size:11px}
+#firebaseAuthPanel>.between>.row{display:flex;flex:0 1 auto;flex-direction:row;align-items:center;justify-content:flex-end;gap:5px;width:auto;min-width:0;flex-wrap:wrap}
+#firebaseAuthPanel button{display:inline-block;width:auto;max-width:100%;min-height:30px;padding:5px 8px;font-size:11px;line-height:1.25;white-space:normal;overflow-wrap:anywhere;border-radius:8px}
+#firebaseAuthPanel.hide{display:none!important}
+#firebaseAuthPanel #firebaseDiagnosticStatus{font-size:11px!important;padding:7px!important}
 @media(max-width:600px){
- #firebaseAuthPanel{margin:10px 10px 0!important;padding:12px!important}
+ #firebaseAuthPanel{margin:6px 10px 0!important;padding:7px 9px!important}
+ #firebaseAuthPanel>.between{gap:7px}
+ #firebaseAuthPanel>.between>div:first-child{flex-basis:125px}
+ #firebaseAuthPanel>.between>.row{gap:4px}
+ #firebaseAuthPanel button{min-height:28px;padding:4px 6px;font-size:10px}
 }
 #editor #fAnswer{min-height:58px;height:58px}
 #editor #fExplanation{min-height:180px}
@@ -718,7 +722,7 @@ function showCloudSyncError(err){
  if(el)el.textContent="自動同期エラー ["+(err.code||"unknown")+"]："+(err.message||"");
 }
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
-function showTab(id){document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='manage')renderQuestions();if(id==='stats')renderStats();if(id==='quiz')renderQuizSessionFilters(true);window.scrollTo({top:0,behavior:'smooth'})}
+function showTab(id){document.getElementById('firebaseAuthPanel')?.classList.toggle('hide',id==='quiz');document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='manage')renderQuestions();if(id==='stats')renderStats();if(id==='quiz')renderQuizSessionFilters(true);window.scrollTo({top:0,behavior:'smooth'})}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 function isReviewDue(q,now=Date.now()){const due=Number(q.reviewDueAt)||0;return due?due<=now:(Number(q.wrong)||0)>0;}
 function renderHome(){
