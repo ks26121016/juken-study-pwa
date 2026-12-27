@@ -80,6 +80,16 @@
 .question-filters{margin:12px 0;padding:13px}.question-filter-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}.question-search{width:100%;padding:9px 11px;border:1px solid #ccd6e1;border-radius:9px;background:#fff;margin-bottom:9px}.question-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.question-filter-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#526477;min-width:0}.question-filter-grid select{width:100%;min-width:0;padding:8px;border:1px solid #ccd6e1;border-radius:8px;background:#fff;font-size:14px}.filter-clear{margin-top:9px;padding:6px 10px;min-height:32px}#questionList{padding:4px 12px}.question-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 2px;border-bottom:1px solid var(--line)}.question-row:last-child{border-bottom:0}.question-row-main{display:flex;align-items:flex-start;gap:9px;min-width:0}.question-check{display:flex;align-items:center;gap:4px;flex:0 0 auto;padding-top:2px}.question-row-content{min-width:0;flex:1}.question-tags{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:3px}.question-row-title{font-size:14px;font-weight:700;line-height:1.45;overflow-wrap:anywhere;margin-bottom:3px}.question-row-actions{display:flex;gap:5px;align-items:center}.question-row-actions .btn{min-height:30px;padding:5px 9px;border-radius:8px;font-size:12px}.question-thumb{display:none;width:44px;height:38px;object-fit:cover;border:1px solid var(--line);border-radius:6px}.question-thumb.visible{display:block}@media(max-width:600px){.question-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.question-filter-grid .filter-status{grid-column:1/-1}#questionList{padding:2px 9px}.question-row{gap:6px;padding:9px 0}.question-row-main{gap:6px}.question-row-title{font-size:13px}.question-row-actions{flex-direction:column;gap:4px}.question-row-actions .btn{width:48px;min-height:28px;padding:4px 5px;font-size:11px}.question-thumb{width:36px;height:32px}.question-check .small{display:none}}@media(max-width:360px){.question-row{grid-template-columns:minmax(0,1fr) 44px}.question-row-actions .btn{width:42px}}
 
 .weekly-review-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:end;margin-top:12px}.weekly-review-day{text-align:center;min-width:0}.weekly-review-count{font-size:12px;font-weight:700;color:var(--navy)}.weekly-review-bar-bg{height:44px;display:flex;align-items:flex-end;justify-content:center}.weekly-review-bar{width:65%;max-width:24px;background:#4d8fc5;border-radius:5px 5px 2px 2px;min-height:3px}.weekly-review-label{font-size:11px;color:var(--muted);margin-top:4px}.weekly-review-date{font-size:10px;color:var(--muted)}.home-review-card .btn{white-space:nowrap}@media(max-width:360px){.weekly-review-days{gap:3px}.weekly-review-date{font-size:9px}}
+
+/* Home subject cards: responsive multi-column layout */
+#homeSubjectCards{grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
+#homeSubjectCards .card{padding:12px;min-width:0}
+#homeSubjectCards h3{font-size:15px;margin:7px 0}
+#homeSubjectCards p{margin:5px 0 9px}
+#homeSubjectCards .btn{min-height:34px;padding:7px 10px;font-size:13px}
+@media(max-width:600px){#homeSubjectCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#homeSubjectCards .card{padding:10px}}
+@media(min-width:520px) and (max-width:700px){#homeSubjectCards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
 </style>
 </head>
 <body>
@@ -101,7 +111,7 @@
 <div class="between"><div><h1 style="font-size:22px;margin:0">今日の学習</h1><div class="muted">今日の復習から始めましょう。</div></div><span class="pill">MVP 0.1</span></div>
 <div class="section-title" style="margin-top:16px">今日の復習</div>
 <div class="card home-review-card"><div class="between"><div><strong>復習期限が来た問題</strong><div class="muted" id="dueReviewHint">今日復習する問題を自動で選びます。</div></div><button class="btn" onclick="startQuiz('すべて','due')">復習を開始</button></div><div class="muted small" style="margin-top:8px">不正解は翌日、正解は3日後・7日後・14日後・30日後に再出題します。</div><button class="btn ghost small" style="margin-top:8px" onclick="startQuiz('すべて','review')">間違えた問題だけ解き直す</button></div>
-<div class="section-title">直近7日間の復習</div>
+<div class="section-title">直近7日間の学習</div>
 <div class="card"><div class="between"><strong>過去7日間の学習状況</strong><span id="weeklyReviewTotal" class="muted small">0問</span></div><div id="weeklyReviewDays" class="weekly-review-days" aria-live="polite"></div><div id="weeklyReviewSummary" class="muted small" style="margin-top:9px">学習記録はまだありません。</div></div>
 <div class="section-title">すぐに学習する</div>
 <div class="grid" id="homeSubjectCards"></div>
@@ -719,10 +729,10 @@ function renderHome(){
  const days=Array.from({length:7},(_,i)=>{const d=new Date(now);d.setDate(now.getDate()-6+i);return d});
  const dayLogs=days.map(d=>{const key=d.toLocaleDateString('sv-SE');return logs.filter(x=>{const dt=new Date(x.date||x.timestamp||0);return !isNaN(dt)&&dt.toLocaleDateString('sv-SE')===key})});
  const total=dayLogs.reduce((n,a)=>n+a.length,0),correct=dayLogs.reduce((n,a)=>n+a.filter(x=>x.correct).length,0);
- const totalEl=document.getElementById('weeklyReviewTotal');if(totalEl)totalEl.textContent=total+'問';
+ const totalEl=document.getElementById('weeklyReviewTotal');if(totalEl)totalEl.textContent=total+'回';
  const bars=document.getElementById('weeklyReviewDays');
  if(bars){const max=Math.max(1,...dayLogs.map(a=>a.length));bars.innerHTML=days.map((d,i)=>'<div class="weekly-review-day"><div class="weekly-review-count">'+dayLogs[i].length+'</div><div class="weekly-review-bar-bg"><div class="weekly-review-bar" style="height:'+Math.max(3,dayLogs[i].length/max*42)+'px"></div></div><div class="weekly-review-label">'+['日','月','火','水','木','金','土'][d.getDay()]+'</div><div class="weekly-review-date">'+(d.getMonth()+1)+'/'+d.getDate()+'</div></div>').join('')}
- const summary=document.getElementById('weeklyReviewSummary');if(summary)summary.textContent=total?'正解 '+correct+'問 ・ 正答率 '+Math.round(correct/total*100)+'%':'この7日間の学習記録はありません。';
+ const summary=document.getElementById('weeklyReviewSummary');if(summary)summary.textContent=total?'正解 '+correct+'回 ・ 正答率 '+Math.round(correct/total*100)+'%':'この7日間の学習記録はありません。';
  const subjects=['理科','社会','国語','算数','その他'];
  document.getElementById('homeSubjectCards').innerHTML=subjects.map(s=>'<div class="card"><div class="pill">'+s+'</div><h3>'+s+'の確認テスト</h3><p class="muted">登録問題 '+questions.filter(q=>q.subject===s).length+'問</p><button class="btn small" onclick="startQuiz(\''+s+'\',\'all\')">'+s+'を解く</button></div>').join('');
 }
