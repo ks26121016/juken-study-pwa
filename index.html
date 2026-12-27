@@ -124,6 +124,17 @@
 </div>
 <div id="firebaseConflictPanel" class="hide" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><strong>競合した問題</strong><div id="firebaseConflictStatus" class="muted small" style="margin:6px 0">未確認</div><div id="firebaseConflictList"></div></div>
 </section>
+<section id="familySharePanel" class="card" style="margin:10px 12px 0;padding:12px 14px">
+ <div class="between" style="align-items:center"><strong>家族で共有</strong><span id="familyShareState" class="pill">未設定</span></div>
+ <p class="muted small" style="margin:7px 0">家族コードで別のGoogleアカウントを招待し、問題・学習履歴を共有します。</p>
+ <div id="familyShareActions" class="row">
+  <button type="button" class="btn secondary small" id="createFamilyBtn" onclick="createFamilySpace()">家族を作成</button>
+  <button type="button" class="btn ghost small" id="issueFamilyInviteBtn" onclick="issueFamilyInvite()" disabled>招待コードを発行</button>
+ </div>
+ <div class="row" style="margin-top:8px"><input id="familyInviteInput" inputmode="text" autocomplete="off" maxlength="12" placeholder="招待コードを入力" style="flex:1;min-width:130px;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn small" id="joinFamilyBtn" onclick="joinFamilySpace()">家族に参加</button></div>
+ <div id="familyInviteOutput" class="notice hide" style="margin-top:9px"></div>
+ <div id="familyShareMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">Googleログイン後に利用できます。</div>
+</section>
 
 <nav class="tabs" aria-label="メインメニュー">
 <button class="tab active" data-tab="home">ホーム</button><button class="tab" data-tab="quiz">問題演習</button><button class="tab" data-tab="manage">問題管理</button><button class="tab" data-tab="stats">学習記録</button>
@@ -323,7 +334,7 @@ firebaseAuth.onAuthStateChanged(user => {
     login.classList.add("hide");
     logout.classList.remove("hide");
     document.getElementById("firebaseQuestionDiffSyncBtn").classList.remove("hide");
-    startRealtimeCloudSync(user);
+    startRealtimeCloudSync(user);\n    refreshFamilyPanel().catch(console.error);
   } else {
     status.textContent="未ログイン";
     email.textContent="";
@@ -414,7 +425,7 @@ async function pushLocalChangesToCloud(){
  cloudPushInProgress=true;
  const status=document.getElementById("firebaseCloudStatus");
  try{
-  const base=firestore.collection("users").doc(user.uid);
+  const base=cloudRootRef(user);
   if(status)status.textContent="再接続中…";
   await firestore.enableNetwork();
   const all=[
@@ -495,7 +506,7 @@ async function sendQueuedQuestionUpserts(){
  const button=document.getElementById("firebaseDeltaSyncBtn");
  button.disabled=true;
  try{
-  const base=firestore.collection("users").doc(user.uid);
+  const base=cloudRootRef(user);
   for(const entry of items){
    const data={...JSON.parse(JSON.stringify(entry.item)),_syncUpdatedAt:Date.now()};
    await base.collection("questions").doc(entry.id).set(data,{merge:true});
@@ -512,6 +523,37 @@ async function sendQueuedQuestionUpserts(){
   button.disabled=true;
  }
 }
+
+function currentFamilyId(){return localStorage.getItem("jukenStudy.familyId")||""}
+function cloudRootRef(user=firebaseAuth.currentUser){if(!user)throw new Error("Googleログインが必要です。");const familyId=currentFamilyId();return familyId?firestore.collection("families").doc(familyId):cloudRootRef(user)}
+function cloudStoragePrefix(user=firebaseAuth.currentUser){const familyId=currentFamilyId();return familyId?"families/"+familyId:"users/"+user.uid}
+function setFamilyMessage(message,isError=false){const el=document.getElementById("familyShareMessage");if(el){el.textContent=message;el.className=(isError?"error":"muted")+" small";}}
+async function refreshFamilyPanel(){
+ const user=firebaseAuth.currentUser, state=document.getElementById("familyShareState"),create=document.getElementById("createFamilyBtn"),invite=document.getElementById("issueFamilyInviteBtn"),join=document.getElementById("joinFamilyBtn");
+ if(!user){if(state)state.textContent="未ログイン";[create,invite,join].forEach(b=>{if(b)b.disabled=true});return}
+ [create,join].forEach(b=>{if(b)b.disabled=false});
+ const fid=currentFamilyId();
+ if(fid){try{const member=await firestore.collection("families").doc(fid).collection("members").doc(user.uid).get({source:"server"});if(!member.exists){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;setFamilyMessage("保存されている家族情報を確認できません。招待コードで再参加してください。",true);return}if(state)state.textContent="共有中";if(invite)invite.disabled=false;create.disabled=true;setFamilyMessage("家族データを共有中です。問題・学習履歴の同期は「同期する」から実行できます。");}catch(e){if(state)state.textContent="確認エラー";setFamilyMessage("家族情報を確認できません ["+(e.code||"error")+"]："+e.message,true)}}else{if(state)state.textContent="未設定";if(invite)invite.disabled=true;setFamilyMessage("家族を作成するか、招待コードを入力して参加してください。")}
+}
+async function copyPersonalDataIntoFamily(user,familyId){
+ const personal=cloudRootRef(user),family=firestore.collection("families").doc(familyId);
+ for(const col of ["questions","logs"]){const [source,target]=await Promise.all([personal.collection(col).get({source:"server"}),family.collection(col).get({source:"server"})]);const existing=new Set(target.docs.map(d=>d.id));const missing=source.docs.filter(d=>!existing.has(d.id));for(let i=0;i<missing.length;i+=400){const batch=firestore.batch();missing.slice(i,i+400).forEach(d=>batch.set(family.collection(col).doc(d.id),d.data(),{merge:false}));await batch.commit()}}
+}
+async function createFamilySpace(){
+ const user=firebaseAuth.currentUser;if(!user){setFamilyMessage("先にGoogleログインしてください。",true);return}if(currentFamilyId()){setFamilyMessage("すでに家族共有に参加しています。");return}
+ const btn=document.getElementById("createFamilyBtn");btn.disabled=true;
+ try{const family=firestore.collection("families").doc();await family.set({ownerUid:user.uid,createdAt:firebase.firestore.FieldValue.serverTimestamp(),name:"家族の学習データ"});await family.collection("members").doc(user.uid).set({uid:user.uid,email:user.email||"",role:"owner",joinedAt:firebase.firestore.FieldValue.serverTimestamp()});await copyPersonalDataIntoFamily(user,family.id);localStorage.setItem("jukenStudy.familyId",family.id);await refreshFamilyPanel();setFamilyMessage("家族を作成しました。招待コードを発行して、もう一方の端末で参加してください。");}catch(e){console.error(e);setFamilyMessage("家族の作成に失敗しました ["+(e.code||"error")+"]："+e.message,true)}finally{btn.disabled=false}
+}
+async function issueFamilyInvite(){
+ const user=firebaseAuth.currentUser,fid=currentFamilyId();if(!user||!fid){setFamilyMessage("先に家族を作成してください。",true);return}const btn=document.getElementById("issueFamilyInviteBtn");btn.disabled=true;
+ try{const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let code="";for(let i=0;i<8;i++)code+=chars[Math.floor(Math.random()*chars.length)];const ref=firestore.collection("familyInvites").doc(code);const snap=await ref.get({source:"server"});if(snap.exists)throw new Error("コードが重複しました。もう一度発行してください。");const expiresAt=Date.now()+7*24*60*60*1000;await ref.set({familyId:fid,createdBy:user.uid,createdAt:Date.now(),expiresAt,claimedBy:null});const out=document.getElementById("familyInviteOutput");out.classList.remove("hide");out.textContent="招待コード："+code+"（7日間有効・1回限り）";setFamilyMessage("このコードをもう一方の保護者に共有してください。");}catch(e){setFamilyMessage("招待コードを発行できません ["+(e.code||"error")+"]："+e.message,true)}finally{btn.disabled=false}
+}
+async function joinFamilySpace(){
+ const user=firebaseAuth.currentUser,field=document.getElementById("familyInviteInput"),code=(field.value||"").trim().toUpperCase();if(!user){setFamilyMessage("先にGoogleログインしてください。",true);return}if(!/^[A-HJ-NP-Z2-9]{8}$/.test(code)){setFamilyMessage("8文字の招待コードを入力してください。",true);return}if(currentFamilyId()){setFamilyMessage("すでに家族共有に参加しています。",true);return}
+ const btn=document.getElementById("joinFamilyBtn");btn.disabled=true;
+ try{const inviteRef=firestore.collection("familyInvites").doc(code);let familyId="";await firestore.runTransaction(async tx=>{const snap=await tx.get(inviteRef);if(!snap.exists)throw new Error("招待コードが見つかりません。");const inv=snap.data();if(!inv.familyId||Number(inv.expiresAt)<Date.now()||inv.claimedBy)throw new Error("招待コードは期限切れ、または使用済みです。");familyId=String(inv.familyId);const memberRef=firestore.collection("families").doc(familyId).collection("members").doc(user.uid);tx.set(memberRef,{uid:user.uid,email:user.email||"",role:"member",joinedAt:firebase.firestore.FieldValue.serverTimestamp()});tx.update(inviteRef,{claimedBy:user.uid,claimedAt:Date.now()});});await copyPersonalDataIntoFamily(user,familyId);localStorage.setItem("jukenStudy.familyId",familyId);field.value="";await refreshFamilyPanel();setFamilyMessage("家族に参加しました。問題・学習履歴を共有できます。「同期する」を実行してください。");}catch(e){console.error(e);setFamilyMessage("参加できません ["+(e.code||"error")+"]："+e.message,true)}finally{btn.disabled=false}
+}
+
 const KNOWN_MISSING_QUESTION_IDS=["my4xrqhy3tzmy","my4xrqhy4gx43","my4xrqhycfju8"];
 async function fetchKnownMissingQuestions(){
  const status=document.getElementById("firebaseCloudStatus");
@@ -524,7 +566,7 @@ async function fetchKnownMissingQuestions(){
  if(!confirm("クラウドから不足している問題 "+targets.length+" 問だけを取得します。既存の問題・学習記録は変更しません。続けますか？"))return;
  button.disabled=true;
  try{
-  const base=firestore.collection("users").doc(user.uid);
+  const base=cloudRootRef(user);
   const fetched=[];
   for(const id of targets){
    const snap=await base.collection("questions").doc(id).get({source:"server"});
@@ -559,7 +601,7 @@ async function syncQuestionDifferencesBothWays(){
  const report=(label,pct)=>{if(progress)progress.classList.remove("hide");if(progressText)progressText.textContent=label;if(progressBar)progressBar.style.width=Math.max(0,Math.min(100,pct))+"%";if(status)status.textContent=label;};
  report("同期を開始しています…",2);
  try{
-  const ref=firestore.collection("users").doc(user.uid).collection("questions");
+  const ref=cloudRootRef(user).collection("questions");
   if(status)status.textContent="同期中…";
   const snap=await ref.get({source:"server"});
   const remote=new Map(snap.docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
@@ -652,7 +694,7 @@ async function syncQuestionDifferencesBothWays(){
 
   // Immutable learning events: merge the union by ID, never compare content as conflicts.
   let logsUploaded=0,logsDownloaded=0,logsDuplicates=0;
-  const logRef=firestore.collection("users").doc(user.uid).collection("logs");
+  const logRef=cloudRootRef(user).collection("logs");
   report("学習記録を確認しています…",48);
   const logSnap=await logRef.get({source:"server"});
   const demoDocs=logSnap.docs.filter(d=>d.data()?.testData===true||String(d.id).startsWith("demo-"));
@@ -689,7 +731,7 @@ async function syncQuestionDifferencesBothWays(){
     const id=String(question.id),blob=await getQuestionImage(id);
     if(!blob){imageDone++;report("問題画像を確認中… "+imageDone+" / "+questions.length+" 件",72+27*imageDone/imageTotal);continue}
     if(await isQuestionImageMarkedUploaded(id)){imagesSkipped++;imageDone++;report("問題画像を確認中… "+imageDone+" / "+questions.length+" 件",72+27*imageDone/imageTotal);continue}
-    const imageRef=firebaseStorage.ref().child(`users/${user.uid}/questions/${id}/image.webp`);
+    const imageRef=firebaseStorage.ref().child(`${cloudStoragePrefix(user)}/questions/${id}/image.webp`);
     try{await imageRef.getMetadata();markQuestionImageUploaded(id);imagesSkipped++}
     catch(metadataError){
      if(metadataError&&metadataError.code==="storage/object-not-found"){await uploadQuestionImageToCloud(id,blob);imagesUploaded++}
@@ -726,7 +768,7 @@ async function reviewQuestionConflicts(){
  if(!user){if(status)status.textContent="Googleログインが必要です。";return}
  panel.classList.remove("hide");button.disabled=true;status.textContent="保留中の問題を確認しています…";list.innerHTML="";
  try{
-  const ref=firestore.collection("users").doc(user.uid).collection("questions");
+  const ref=cloudRootRef(user).collection("questions");
   const queue=loadSyncQueue(),upsertIds=[...new Set((queue.questions?.upsert||[]).map(String))],deletedIds=[...new Set((queue.questions?.deleted||[]).map(String))];
   const snap=await ref.get({source:"server"});
   const remote=new Map(snap.docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
@@ -769,7 +811,7 @@ async function resolveQuestionConflict(id,choice){
  const user=firebaseAuth.currentUser,status=document.getElementById("firebaseConflictStatus");
  if(!user||!confirm((choice==="local"?"この端末":"クラウド")+"の内容で競合を解消します。選ばなかった側の内容は採用されません。続けますか？"))return;
  try{
-  const ref=firestore.collection("users").doc(user.uid).collection("questions").doc(String(id));
+  const ref=cloudRootRef(user).collection("questions").doc(String(id));
   const snap=await ref.get({source:"server"});if(!snap.exists)throw Error("クラウド側の問題が見つかりません。");
   const local=questions.find(q=>String(q.id)===String(id));if(!local)throw Error("この端末に問題が見つかりません。");
   if(choice==="local"){
@@ -835,8 +877,8 @@ async function getQuestionImage(id){const db=await openQuestionImageDB();return 
 function questionImageUploadMarkerKey(){const user=firebaseAuth.currentUser;return user?"jukenStudy.cloudImageUploaded.v1."+user.uid:null}
 function isQuestionImageMarkedUploaded(id){const key=questionImageUploadMarkerKey();if(!key)return false;try{return (JSON.parse(localStorage.getItem(key)||"[]")).includes(String(id))}catch{return false}}
 function markQuestionImageUploaded(id){const key=questionImageUploadMarkerKey();if(!key)return;try{const ids=new Set(JSON.parse(localStorage.getItem(key)||"[]"));ids.add(String(id));localStorage.setItem(key,JSON.stringify([...ids]))}catch(error){console.warn("Image upload marker save failed:",error)}}
-async function uploadQuestionImageToCloud(id,blob){const user=firebaseAuth.currentUser;if(!user)throw Error("画像のクラウド保存にはGoogleログインが必要です。");const ref=firebaseStorage.ref().child(`users/${user.uid}/questions/${id}/image.webp`);await ref.put(blob,{contentType:blob.type||"image/webp"});markQuestionImageUploaded(id);return ref.fullPath}
-async function getQuestionImageFromCloud(id){const user=firebaseAuth.currentUser;if(!user)return null;const ref=firebaseStorage.ref().child(`users/${user.uid}/questions/${id}/image.webp`);try{const url=await ref.getDownloadURL();return url}catch(error){if(error&&error.code==="storage/object-not-found")return null;throw error}}
+async function uploadQuestionImageToCloud(id,blob){const user=firebaseAuth.currentUser;if(!user)throw Error("画像のクラウド保存にはGoogleログインが必要です。");const ref=firebaseStorage.ref().child(`${cloudStoragePrefix(user)}/questions/${id}/image.webp`);await ref.put(blob,{contentType:blob.type||"image/webp"});markQuestionImageUploaded(id);return ref.fullPath}
+async function getQuestionImageFromCloud(id){const user=firebaseAuth.currentUser;if(!user)return null;const ref=firebaseStorage.ref().child(`${cloudStoragePrefix(user)}/questions/${id}/image.webp`);try{const url=await ref.getDownloadURL();return url}catch(error){if(error&&error.code==="storage/object-not-found")return null;throw error}}
 async function deleteQuestionImage(id){const db=await openQuestionImageDB();return new Promise((resolve,reject)=>{const tx=db.transaction('images','readwrite');tx.objectStore('images').delete(id);tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}})}
 async function deleteQuestionImageFromCloud(id){
  const user=firebaseAuth.currentUser;if(!user)throw Error("クラウド画像の削除にはGoogleログインが必要です。");
@@ -1221,7 +1263,7 @@ async function uploadLocalDataToFirestore(){
  if(!confirm("この端末に保存されている問題 "+questions.length+" 問・学習記録 "+logs.length+" 件をFirestoreへ追加保存します。端末内のデータは削除しません。続けますか？"))return;
  button.disabled=true;status.textContent="クラウドの既存データを確認しています…";
  try{
-  const base=firestore.collection("users").doc(user.uid);
+  const base=cloudRootRef(user);
   const [cloudQuestions,cloudLogs]=await Promise.all([base.collection("questions").get(),base.collection("logs").get()]);
   const cloudCount=cloudQuestions.size+cloudLogs.size;
   if(cloudCount>0&&!confirm("クラウドには既に問題 "+cloudQuestions.size+" 問・学習記録 "+cloudLogs.size+" 件があります。既存データは削除せず、同じIDはこの端末の内容で上書きして追加します。続けますか？")){
@@ -1264,7 +1306,7 @@ async function downloadCloudDataToDevice(){
  cloudDownloadInProgress=true;
  status.textContent="クラウドの最新データをサーバーから取得しています…";
  try{
-  const base=firestore.collection("users").doc(user.uid);
+  const base=cloudRootRef(user);
   const [qSnap,lSnap]=await Promise.all([
    base.collection("questions").get({source:"server"}),
    base.collection("logs").get({source:"server"})
@@ -1314,7 +1356,7 @@ async function checkCloudRecordCounts(){
  diagnostic.textContent="【確認中】\nFirebaseサーバーから件数を取得しています…";
  try{
   if(!user)throw new Error("Googleログイン情報が取得できません。再ログインしてください。");
-  const base=firestore.collection("users").doc(user.uid);
+  const base=cloudRootRef(user);
   const results=await Promise.all([
    base.collection("questions").get({source:"server"}),
    base.collection("logs").get({source:"server"})
