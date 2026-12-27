@@ -452,63 +452,114 @@ async function syncQuestionDifferencesBothWays(){
  const button=document.getElementById("firebaseQuestionDiffSyncBtn");
  const user=firebaseAuth.currentUser;
  if(!user){if(status)status.textContent="Googleログインが必要です。";return}
- if(!confirm("クラウドの問題一覧だけを照合し、端末にしかない問題をクラウドへ追加し、クラウドにしかない問題を端末へ追加します。同じIDの内容が異なる問題は上書きせず保留します。学習記録・削除処理には触れません。続けますか？"))return;
+ if(!confirm("問題の追加・修正・削除を双方向で同期します。削除は削除履歴をクラウドに残して他端末にも反映し、更新日時が新しい修正を優先します。日時のない競合は上書きせず保留します。続けますか？"))return;
  button.disabled=true;
  try{
   const ref=firestore.collection("users").doc(user.uid).collection("questions");
-  if(status)status.textContent="クラウドの問題IDを照合しています…";
+  if(status)status.textContent="クラウドの問題と削除履歴を確認しています…";
   const snap=await ref.get({source:"server"});
   const remote=new Map(snap.docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
+  const queue=loadSyncQueue();
+  const deletedIds=[...new Set(queue.questions.deleted.map(String))];
   const local=new Map(questions.filter(q=>q&&q.id).map(q=>[String(q.id),q]));
-  const localOnly=[...local.keys()].filter(id=>!remote.has(id));
-  const remoteOnly=[...remote.keys()].filter(id=>!local.has(id));
-  const conflicts=[...local.keys()].filter(id=>remote.has(id)&&!cloudSame(local.get(id),remote.get(id)));
-  if(status)status.textContent="照合結果：端末のみ "+localOnly.length+" 問／クラウドのみ "+remoteOnly.length+" 問／同一IDの内容相違 "+conflicts.length+" 問。";
-  for(let i=0;i<localOnly.length;i++){
-   const id=localOnly[i];
-   await ref.doc(id).set({...JSON.parse(JSON.stringify(local.get(id))),_syncUpdatedAt:Date.now()});
-   if(status)status.textContent="端末からクラウドへ追加中… "+(i+1)+"/"+localOnly.length+" 問";
+  let pushed=0,pulled=0,deletedLocal=0,deletedRemote=0,updated=0,conflicts=0;
+  const now=Date.now();
+
+  // Local deletions become cloud tombstones before any download can restore them.
+  for(const id of deletedIds){
+   const existing=remote.get(id);
+   if(existing&&existing._deleted){
+    queue.questions.deleted=queue.questions.deleted.filter(x=>String(x)!==id);
+    continue;
+   }
+   const deletedAt=now;
+   await ref.doc(id).set({id,_deleted:true,deletedAt,_syncUpdatedAt:deletedAt});
+   remote.set(id,{id,_deleted:true,deletedAt,_syncUpdatedAt:deletedAt});
+   queue.questions.deleted=queue.questions.deleted.filter(x=>String(x)!==id);
+   deletedRemote++;
   }
+  saveSyncQueue(queue);
+
+  // Cloud tombstones always suppress the matching local question.
+  const tombstoneIds=[...remote.entries()].filter(([,v])=>v&&v._deleted===true).map(([id])=>id);
+  if(tombstoneIds.length){
+   const before=questions.length;
+   questions=questions.filter(q=>!tombstoneIds.includes(String(q.id)));
+   deletedLocal=before-questions.length;
+   for(const id of tombstoneIds)await deleteQuestionImage(id).catch(()=>{});
+   localStorage.setItem(KEY,JSON.stringify(questions));
+   syncBaseline.questions=syncItemMap(questions);
+   const latest=loadSyncQueue();
+   latest.questions.upsert=latest.questions.upsert.filter(id=>!tombstoneIds.includes(String(id)));
+   latest.questions.deleted=latest.questions.deleted.filter(id=>!tombstoneIds.includes(String(id)));
+   saveSyncQueue(latest);
+  }
+
+  const liveLocal=new Map(questions.filter(q=>q&&q.id).map(q=>[String(q.id),q]));
+  for(const [id,item] of liveLocal){
+   const cloud=remote.get(id);
+   if(!cloud){
+    const data={...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Number(item.updatedAt)||now};
+    await ref.doc(id).set(data);
+    remote.set(id,{...data,id});
+    pushed++;
+    continue;
+   }
+   if(cloud._deleted)continue;
+   if(cloudSame(item,cloud))continue;
+   const localTime=Number(item.updatedAt||item._syncUpdatedAt||0);
+   const remoteTime=Number(cloud.updatedAt||cloud._syncUpdatedAt||0);
+   if(localTime>0&&remoteTime>0&&localTime!==remoteTime){
+    if(localTime>remoteTime){
+     const data={...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:localTime};
+     await ref.doc(id).set(data);
+     remote.set(id,{...data,id});
+     updated++;
+    }else{
+     const replacement={...cloud,id};
+     questions=questions.map(q=>String(q.id)===id?replacement:q);
+     pulled++;
+    }
+   }else{
+    conflicts++;
+   }
+  }
+
+  // Download cloud-only live questions; never download tombstones.
+  const currentIds=new Set(questions.filter(q=>q&&q.id).map(q=>String(q.id)));
+  const cloudOnly=[...remote.entries()].filter(([id,v])=>!currentIds.has(id)&&v&&!v._deleted);
+  if(cloudOnly.length){
+   questions=[...cloudOnly.map(([id,v])=>({...v,id})),...questions];
+   pulled+=cloudOnly.length;
+  }
+  localStorage.setItem(KEY,JSON.stringify(questions));
+  syncBaseline.questions=syncItemMap(questions);
+  const latest=loadSyncQueue();
+  latest.questions.upsert=latest.questions.upsert.filter(id=>questions.some(q=>String(q.id)===String(id)));
+  latest.questions.deleted=latest.questions.deleted.filter(id=>!remote.has(String(id))||!remote.get(String(id))._deleted);
+  saveSyncQueue(latest);
+  renderQuestions();renderHome();renderStats();
+
   let imagesUploaded=0,imagesFailed=0,imagesSkipped=0;
-  for(let i=0;i<questions.length;i++){
-   const question=questions[i];
+  for(const question of questions){
    try{
     const id=String(question.id),blob=await getQuestionImage(id);
     if(!blob)continue;
     if(await isQuestionImageMarkedUploaded(id)){imagesSkipped++;continue;}
     const imageRef=firebaseStorage.ref().child(`users/${user.uid}/questions/${id}/image.webp`);
-    try{
-     await imageRef.getMetadata();
-     markQuestionImageUploaded(id);
-     imagesSkipped++;
-    }catch(metadataError){
-     if(metadataError&&metadataError.code==="storage/object-not-found"){
-      await uploadQuestionImageToCloud(id,blob);
-      imagesUploaded++;
-     }else throw metadataError;
+    try{await imageRef.getMetadata();markQuestionImageUploaded(id);imagesSkipped++}
+    catch(metadataError){
+     if(metadataError&&metadataError.code==="storage/object-not-found"){await uploadQuestionImageToCloud(id,blob);imagesUploaded++}
+     else throw metadataError;
     }
-   }catch(imageError){imagesFailed++;console.warn("Question image cloud upload failed:",question.id,imageError);}
+   }catch(imageError){imagesFailed++;console.warn("Question image cloud upload failed:",question.id,imageError)}
   }
-  const added=remoteOnly.map(id=>remote.get(id));
-  if(added.length){
-   questions=[...added,...questions];
-   localStorage.setItem(KEY,JSON.stringify(questions));
-   syncBaseline.questions=syncItemMap(questions);
-   const q=loadSyncQueue();
-   q.questions.upsert=q.questions.upsert.filter(id=>!remoteOnly.includes(String(id)));
-   q.questions.deleted=q.questions.deleted.filter(id=>!remoteOnly.includes(String(id)));
-   saveSyncQueue(q);
-   renderQuestions();renderHome();renderStats();
-  }
-  const q=loadSyncQueue();
-  q.questions.upsert=q.questions.upsert.filter(id=>!localOnly.includes(String(id)));
-  saveSyncQueue(q);
-  if(status)status.textContent="問題・画像の同期完了：クラウドへ "+localOnly.length+" 問追加／端末へ "+remoteOnly.length+" 問追加／画像 "+imagesUploaded+" 枚を新規保存／既存 "+imagesSkipped+" 枚はスキップ。"+(imagesFailed?"画像保存失敗 "+imagesFailed+" 枚。":"")+(conflicts.length?" 同一IDの内容相違 "+conflicts.length+" 問は上書きせず保留。":"");
-  alert("問題・画像の同期が完了しました。\nクラウドへ追加："+localOnly.length+"問\nこの端末へ追加："+remoteOnly.length+"問\n新規画像をクラウドへ保存："+imagesUploaded+"枚／既存画像は再保存なし："+imagesSkipped+"枚"+(imagesFailed?"\n画像保存に失敗："+imagesFailed+"枚":"")+"\n同一IDの内容相違："+conflicts.length+"問（上書きなし）\nこの端末の問題数："+questions.length+"問");
+  if(status)status.textContent="同期完了：追加・更新の送信 "+pushed+"件／更新反映 "+updated+"件／取得 "+pulled+"件／削除をクラウドへ "+deletedRemote+"件・端末へ "+deletedLocal+"件／競合保留 "+conflicts+"件。";
+  alert("問題の同期が完了しました。\nクラウドへ追加："+pushed+"件\n新しい修正を反映："+updated+"件\nクラウドから取得："+pulled+"件\n削除をクラウドへ反映："+deletedRemote+"件\n削除を端末へ反映："+deletedLocal+"件\n競合のため保留："+conflicts+"件\n画像の新規保存："+imagesUploaded+"枚／既存スキップ："+imagesSkipped+"枚"+(imagesFailed?"\n画像保存失敗："+imagesFailed+"枚":""));
  }catch(error){
-  console.error("Bidirectional question diff sync failed:",error);
-  if(status)status.textContent="差分同期エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明")+"。端末内データは保持しています。";
-  alert("差分同期に失敗しました。\n"+(error.message||error)+"\n端末内データは保持しています。");
+  console.error("Bidirectional question sync failed:",error);
+  if(status)status.textContent="同期エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明")+"。端末内データは保持しています。";
+  alert("同期に失敗しました。\n"+(error.message||error)+"\n端末内データは保持しています。");
  }finally{button.disabled=false}
 }
 document.getElementById("firebaseQuestionDiffSyncBtn").addEventListener("click",syncQuestionDifferencesBothWays);
@@ -553,7 +604,7 @@ async function showQuizQuestionImage(q){const w=document.getElementById('quizQue
 function newQuestion(){document.getElementById('editor').classList.remove('hide');document.getElementById('fImage').value='';document.getElementById('fImagePreview').innerHTML='<span class="muted small">画像なし</span>';document.getElementById('removeImageBtn').classList.add('hide');pendingQuestionImage=null;removeExistingQuestionImage=false;document.getElementById('editorTitle').textContent='問題を追加';['editId','fGrade','fSession','fTopic','fQuestion','fAnswer','fExplanation','fOptions'].forEach(id=>document.getElementById(id).value='');document.getElementById('fSubject').value='理科';document.getElementById('fQuestionType').value='word';toggleOptionsField();document.getElementById('editor').scrollIntoView({behavior:'smooth'})}
 function closeEditor(){document.getElementById('editor').classList.add('hide')}
 function toggleOptionsField(){document.getElementById('optionsField').classList.toggle('hide',!['choice','multi_choice'].includes(document.getElementById('fQuestionType').value))}
-async function saveQuestion(){let id=document.getElementById('editId').value,type=document.getElementById('fQuestionType').value,options=document.getElementById('fOptions').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);let grade=document.getElementById('fGrade').value.trim(),session=normalizeSessionLabel(document.getElementById('fSession').value),topic=document.getElementById('fTopic').value.trim();let q={id:id||uid(),subject:document.getElementById('fSubject').value,grade,session,topic,unit:[grade,session,topic].filter(Boolean).join('・'),questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question:document.getElementById('fQuestion').value.trim(),answer:document.getElementById('fAnswer').value.trim(),explanation:document.getElementById('fExplanation').value.trim(),wrong:0,attempts:0,correct:0};if(!q.question||!q.answer){alert('問題と正解を入力してください。');return}let ca=type==='multi_choice'?q.answer.split('|').map(x=>x.trim()).filter(Boolean):[q.answer];if((type==='choice'||type==='multi_choice')&&(options.length<2||!ca.length||ca.some(x=>!options.includes(x)))){alert('選択肢と正解を確認してください。');return}try{let old=id?questions.find(x=>x.id===id):null;if(old){q.wrong=old.wrong;q.attempts=old.attempts;q.correct=old.correct}else questions.unshift(q);if(pendingQuestionImage)await putQuestionImage(q.id,pendingQuestionImage);if(removeExistingQuestionImage)await deleteQuestionImage(q.id);q.hasImage=!!pendingQuestionImage||(!removeExistingQuestionImage&&!!(old&&old.hasImage));if(id)questions=questions.map(x=>x.id===id?q:x);persist();closeEditor();renderQuestions();if(pendingQuestionImage&&firebaseAuth.currentUser){try{await uploadQuestionImageToCloud(q.id,pendingQuestionImage);const cloudStatus=document.getElementById("firebaseCloudStatus");if(cloudStatus)cloudStatus.textContent="画像をクラウドへ保存しました。"}catch(uploadError){const cloudStatus=document.getElementById("firebaseCloudStatus");if(cloudStatus)cloudStatus.textContent="画像は端末内に保存済み。クラウド保存は未完了："+(uploadError.message||uploadError);}}}catch(err){alert('画像の保存に失敗しました。ブラウザの空き容量を確認してください。');console.error(err)}}
+async function saveQuestion(){let id=document.getElementById('editId').value,type=document.getElementById('fQuestionType').value,options=document.getElementById('fOptions').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);let grade=document.getElementById('fGrade').value.trim(),session=normalizeSessionLabel(document.getElementById('fSession').value),topic=document.getElementById('fTopic').value.trim();let q={id:id||uid(),updatedAt:Date.now(),subject:document.getElementById('fSubject').value,grade,session,topic,unit:[grade,session,topic].filter(Boolean).join('・'),questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question:document.getElementById('fQuestion').value.trim(),answer:document.getElementById('fAnswer').value.trim(),explanation:document.getElementById('fExplanation').value.trim(),wrong:0,attempts:0,correct:0};if(!q.question||!q.answer){alert('問題と正解を入力してください。');return}let ca=type==='multi_choice'?q.answer.split('|').map(x=>x.trim()).filter(Boolean):[q.answer];if((type==='choice'||type==='multi_choice')&&(options.length<2||!ca.length||ca.some(x=>!options.includes(x)))){alert('選択肢と正解を確認してください。');return}try{let old=id?questions.find(x=>x.id===id):null;if(old){q.wrong=old.wrong;q.attempts=old.attempts;q.correct=old.correct}else questions.unshift(q);if(pendingQuestionImage)await putQuestionImage(q.id,pendingQuestionImage);if(removeExistingQuestionImage)await deleteQuestionImage(q.id);q.hasImage=!!pendingQuestionImage||(!removeExistingQuestionImage&&!!(old&&old.hasImage));if(id)questions=questions.map(x=>x.id===id?q:x);persist();closeEditor();renderQuestions();if(pendingQuestionImage&&firebaseAuth.currentUser){try{await uploadQuestionImageToCloud(q.id,pendingQuestionImage);const cloudStatus=document.getElementById("firebaseCloudStatus");if(cloudStatus)cloudStatus.textContent="画像をクラウドへ保存しました。"}catch(uploadError){const cloudStatus=document.getElementById("firebaseCloudStatus");if(cloudStatus)cloudStatus.textContent="画像は端末内に保存済み。クラウド保存は未完了："+(uploadError.message||uploadError);}}}catch(err){alert('画像の保存に失敗しました。ブラウザの空き容量を確認してください。');console.error(err)}}
 function editQuestion(id){let q=questions.find(x=>x.id===id);if(!q)return;document.getElementById('editor').classList.remove('hide');document.getElementById('editorTitle').textContent='問題を編集';document.getElementById('editId').value=q.id;document.getElementById('fSubject').value=q.subject;document.getElementById('fGrade').value=getQuestionGrade(q);document.getElementById('fSession').value=getQuestionSession(q);document.getElementById('fTopic').value=getQuestionTopic(q);document.getElementById('fQuestion').value=q.question;document.getElementById('fAnswer').value=q.answer;document.getElementById('fExplanation').value=q.explanation;document.getElementById('fQuestionType').value=q.questionType||'word';document.getElementById('fOptions').value=(q.options||[]).join('\n');toggleOptionsField();document.getElementById('editor').scrollIntoView({behavior:'smooth'})}
 function deleteQuestion(id){if(confirm('この問題を削除しますか？')){questions=questions.filter(q=>q.id!==id);deleteQuestionImage(id).catch(()=>{});persist();renderQuestions()}}
 let selectedQuestionIds=new Set();
