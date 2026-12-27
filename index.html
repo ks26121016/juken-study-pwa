@@ -84,7 +84,7 @@
 <section id="firebaseAuthPanel" class="card" style="margin:12px 16px 0;padding:12px 16px">
 <div class="between" style="align-items:center;gap:10px">
 <div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="overflow-wrap:anywhere"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div><div id="firebaseDiagnosticStatus" class="small" role="status" style="display:none;margin-top:8px;padding:10px;border:2px solid #b42318;border-radius:8px;background:#fff4f2;color:#8a1c13;white-space:pre-wrap;font-weight:600"></div></div>
-<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseQuestionDiffSyncBtn" class="btn secondary hide" type="button">問題・画像の差分を双方向同期</button><button id="firebaseConflictReviewBtn" class="btn secondary hide" type="button">競合を確認・解消</button></div>
+<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseQuestionDiffSyncBtn" class="btn secondary hide" type="button">問題・画像・学習ログを双方向同期</button><button id="firebaseConflictReviewBtn" class="btn secondary hide" type="button">競合を確認・解消</button></div>
 </div>
 <div id="firebaseConflictPanel" class="hide" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><strong>競合した問題</strong><div id="firebaseConflictStatus" class="muted small" style="margin:6px 0">未確認</div><div id="firebaseConflictList"></div></div>
 </section>
@@ -466,7 +466,7 @@ async function syncQuestionDifferencesBothWays(){
  const button=document.getElementById("firebaseQuestionDiffSyncBtn");
  const user=firebaseAuth.currentUser;
  if(!user){if(status)status.textContent="Googleログインが必要です。";return}
- if(!confirm("問題の追加・修正・削除を双方向で同期します。削除は削除履歴をクラウドに残して他端末にも反映し、更新日時が新しい修正を優先します。日時のない競合は上書きせず保留します。続けますか？"))return;
+ if(!confirm("問題・画像と学習ログを双方向で同期します。学習ログは追記型で、同じ記録はIDで重複を防ぎます。問題の削除履歴も他端末に反映します。続けますか？"))return;
  button.disabled=true;
  try{
   const ref=firestore.collection("users").doc(user.uid).collection("questions");
