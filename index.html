@@ -186,6 +186,16 @@
 <label class="btn" for="csvFile">CSVから問題を登録</label>
 <input id="csvFile" type="file" accept=".csv,text/csv" class="hide" onchange="importCsv(event)">
 </div>
+<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px">
+<strong>問題の一括エクスポート・更新</strong>
+<p class="muted small">問題IDで照合して一括更新できます。正答数・回答数は出力専用で、インポート時には変更しません。</p>
+<div class="row">
+<button class="btn secondary" onclick="exportQuestionsCsv()">問題を一括エクスポート</button>
+<label class="btn" for="updateCsvFile">一括更新CSVを読み込む</label>
+<input id="updateCsvFile" type="file" accept=".csv,text/csv" class="hide" onchange="importUpdateCsv(event)">
+</div>
+<div id="updateCsvStatus" class="muted small" role="status" aria-live="polite" style="margin-top:10px">出力列：id, grade, subject, session, topic, question_type, question, options, answer, explanation, correct, attempts</div>
+</div>
 <div id="csvStatus" class="muted small" role="status" aria-live="polite" style="margin-top:10px">CSVの列：grade, subject, session, topic, question_type, question, options, answer, explanation</div>
 </div>
 <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:14px">
@@ -985,6 +995,65 @@ function downloadCsvTemplate(){
  a.download='risha-study-template.csv';
  a.click();
  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function csvCell(value){
+ const v=String(value??'');
+ return /[",\\r\\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+}
+function downloadCsvRows(rows,filename){
+ const csv='\\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\\r\\n')+'\\r\\n';
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportQuestionsCsv(){
+ try{
+  questions.forEach(q=>{if(!q.id)q.id=uid()});
+  if(questions.some(q=>!q.id)||new Set(questions.map(q=>String(q.id))).size!==questions.length)throw Error('問題IDに重複があります。');
+  persist();
+  const headers=['id','grade','subject','session','topic','question_type','question','options','answer','explanation','correct','attempts'];
+  const rows=[headers,...questions.map(q=>[q.id,q.grade||'',q.subject||'',q.session||'',q.topic||'',q.questionType||'word',q.question||'',(q.options||[]).join('|'),q.answer||'',q.explanation||'',Number(q.correct)||0,Number(q.attempts)||0])];
+  downloadCsvRows(rows,'nandemo-study-questions.csv');
+  const el=document.getElementById('updateCsvStatus');if(el)el.textContent=questions.length+'問をエクスポートしました。';
+ }catch(err){alert('エクスポートできませんでした：'+err.message)}
+}
+function importUpdateCsv(e){
+ const file=e.target.files&&e.target.files[0];if(!file)return;
+ const status=document.getElementById('updateCsvStatus');status.textContent='更新CSVを確認しています…';
+ const reader=new FileReader();
+ reader.onload=()=>{
+  try{
+   const rows=parseCsv(String(reader.result||''));
+   if(rows.length<2)throw Error('見出し行とデータ行が必要です。');
+   const headers=rows.shift().map(x=>x.trim().toLowerCase()),idx={};headers.forEach((h,i)=>idx[h]=i);
+   const aliases={id:['id','問題id','問題id'],grade:['grade','学年'],subject:['subject','科目'],session:['session','回'],topic:['topic','unit','単元'],question_type:['question_type','回答形式','形式'],question:['question','問題','問題文'],options:['options','選択肢'],answer:['answer','正解','答え'],explanation:['explanation','解説']};
+   const get=(row,k)=>{const i=(aliases[k]||[k]).map(a=>idx[a]).find(v=>v!==undefined);return i===undefined?'':String(row[i]??'').trim()};
+   if(!aliases.id.some(a=>idx[a]!==undefined))throw Error('問題ID列（id）がありません。通常の追加用CSVではなく、一括エクスポートしたCSVを使ってください。');
+   const byId=new Map(questions.map((q,i)=>[String(q.id),i]));
+   const seen=new Set();let updated=0,skipped=0;const errors=[];
+   rows.forEach((row,i)=>{
+    if(row.every(v=>!String(v||'').trim()))return;
+    const line=i+2,id=get(row,'id');
+    if(!id||seen.has(id)){errors.push(line+'行目：IDが空欄、またはCSV内で重複しています。');return}
+    seen.add(id);
+    if(!byId.has(id)){errors.push(line+'行目：該当する問題IDがありません（新規追加は通常のCSV登録を使ってください）。');return}
+    const old=questions[byId.get(id)];
+    const grade=get(row,'grade'),subject=get(row,'subject'),rawSession=get(row,'session'),session=rawSession?(rawSession.startsWith('第')||!/^[0-9]+$/.test(rawSession)?rawSession:'第'+rawSession+'回'):'';
+    const topic=get(row,'topic'),type=['choice','multi_choice'].includes(get(row,'question_type').toLowerCase())?get(row,'question_type').toLowerCase():'word';
+    const question=get(row,'question'),options=get(row,'options').split('|').map(x=>x.trim()).filter(Boolean),answer=get(row,'answer'),explanation=get(row,'explanation');
+    const correctAnswers=type==='multi_choice'?answer.split('|').map(x=>x.trim()).filter(Boolean):[answer];
+    if(!grade||!['理科','社会','国語','算数','その他'].includes(subject)||!question||!answer||((type==='choice'||type==='multi_choice')&&(options.length<2||correctAnswers.some(x=>!options.includes(x))))){errors.push(line+'行目：必須項目または選択肢・正解を確認してください。');return}
+    questions[byId.get(id)]={...old,id,grade,subject,session,topic,unit:[grade,session,topic].filter(Boolean).join('・'),questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation};
+    updated++;
+   });
+   if(updated){persist();renderQuestions()}
+   status.textContent='一括更新：'+updated+'問更新・'+errors.length+'行エラー。正答数・回答数などの学習記録は保持しました。'+(errors.length?' '+errors.slice(0,5).join(' / '):'');
+   if(errors.length)alert(status.textContent);else alert(updated+'問を一括更新しました。学習記録は保持されています。');
+  }catch(err){status.textContent='読み込みエラー：'+err.message;alert(status.textContent)}
+  e.target.value='';
+ };
+ reader.onerror=()=>{status.textContent='CSVを読み込めませんでした。';e.target.value=''};
+ reader.readAsText(file,'UTF-8');
 }
 function parseCsv(text){
  text=text.replace(/^\uFEFF/,'');const rows=[];let row=[],field='',quoted=false;
