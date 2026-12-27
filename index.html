@@ -898,7 +898,7 @@ async function reviewQuestionConflicts(){
     state="端末とクラウドで内容が不一致";
     const differences=getQuestionFieldDifferences(l,c);
     details=differences.map(d=>'<div style="margin-top:8px;padding-top:7px;border-top:1px solid var(--line)"><strong>'+esc(d.label)+'</strong><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px"><div class="small"><span class="muted">この端末</span><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.local)+'</div></div><div class="small"><span class="muted">クラウド</span><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.cloud)+'</div></div></div></div>').join("");
-    actions='<div class="row" style="margin-top:12px"><button class="btn small" onclick="resolveQuestionConflict(\''+esc(id)+'\',\'local\')">この端末の内容を採用</button><button class="btn secondary small" onclick="resolveQuestionConflict(\''+esc(id)+'\',\'cloud\')">クラウドの内容を採用</button></div>';
+    actions='<label class="row" style="margin-top:12px;gap:8px;align-items:center"><input type="checkbox" class="cloud-conflict-choice" data-conflict-id="\'+esc(id)+\'" checked><strong>クラウドの内容を採用する</strong></label>';
    }
    const title=(l&&l.question)||(c&&c.question)||"問題文を取得できません";
    const meta=[(l&&l.subject)||(c&&c.subject)||"",(l&&l.unit)||(c&&c.unit)||""].filter(Boolean).join("／");
