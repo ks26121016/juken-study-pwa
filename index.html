@@ -404,6 +404,7 @@ function persist(){
  localStorage.setItem(KEY,JSON.stringify(questions));localStorage.setItem(LOG,JSON.stringify(logs));
  recordLocalChanges();
  renderHome();renderStats();
+ scheduleCloudPush();
 }
 function scheduleCloudPush(){
  if(!cloudSyncReady||cloudApplying)return;
@@ -423,8 +424,58 @@ function cloudComparable(value){
  }
  return value;
 }
-function cloudSame(a,b){
- return JSON.stringify(cloudComparable(a))===JSON.stringify(cloudComparable(b));
+function cloudSame(a,b){return JSON.stringify(cloudComparable(a))===JSON.stringify(cloudComparable(b))}
+function syncQueueEnsure(){
+ const q=loadSyncQueue();
+ ["questions","logs"].forEach(k=>{if(!q[k])q[k]={upsert:[],deleted:[]};if(!Array.isArray(q[k].upsert))q[k].upsert=[];if(!Array.isArray(q[k].deleted))q[k].deleted=[];});
+ return q;
+}
+function syncSaveLocal(){
+ localStorage.setItem(KEY,JSON.stringify(questions));
+ localStorage.setItem(LOG,JSON.stringify(logs));
+ syncBaseline={questions:syncItemMap(questions),logs:syncItemMap(logs)};
+ renderQuestions();renderHome();renderStats();
+}
+function mergeCloudSnapshot(col,docs,isInitial){
+ const queue=syncQueueEnsure(),upserts=new Set(queue[col].upsert.map(String)),deletes=new Set(queue[col].deleted.map(String));
+ const local=col==="questions"?questions:logs;
+ const byId=new Map(local.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
+ let changed=false;
+ docs.forEach(doc=>{
+  const id=String(doc.id),remote={...doc.data(),id};
+  const localItem=byId.get(id);
+  const remoteTime=Number(remote._deletedAt||remote.updatedAt||remote._syncUpdatedAt||0);
+  const localTime=Number(localItem&&localItem.updatedAt||0);
+  if(remote._deleted){
+   if(deletes.has(id))return;
+   if(!localItem||remoteTime>=localTime){if(localItem){byId.delete(id);changed=true}upserts.delete(id);deletes.delete(id);}
+   else upserts.add(id);
+   return;
+  }
+  delete remote._syncUpdatedAt;
+  if(deletes.has(id))return;
+  if(!localItem){byId.set(id,remote);changed=true;return}
+  if(upserts.has(id)){
+   if(localTime>=remoteTime)return;
+  }
+  if(!cloudSame(localItem,remote)&&remoteTime>localTime){byId.set(id,remote);changed=true}
+ });
+ if(isInitial){
+  byId.forEach((item,id)=>{
+   const remote=docs.find(d=>String(d.id)===id);
+   if(!remote){upserts.add(id);deletes.delete(id);return}
+   const rd={...remote.data(),id};
+   if(rd._deleted){if(Number(item.updatedAt||0)>Number(rd._deletedAt||0)){upserts.add(id);deletes.delete(id)}else{byId.delete(id);changed=true}}
+   else if(!cloudSame(item,rd)&&Number(item.updatedAt||0)>Number(rd.updatedAt||rd._syncUpdatedAt||0)){upserts.add(id);deletes.delete(id)}
+  });
+ }
+ queue[col].upsert=[...upserts];queue[col].deleted=[...deletes];saveSyncQueue(queue);
+ const merged=[...byId.values()];
+ if(changed||isInitial){
+  if(col==="questions")questions=merged;else logs=merged;
+  localStorage.setItem(col==="questions"?KEY:LOG,JSON.stringify(merged));
+ }
+ return changed||isInitial;
 }
 async function pushLocalChangesToCloud(){
  const user=firebaseAuth.currentUser;
@@ -433,43 +484,32 @@ async function pushLocalChangesToCloud(){
  cloudPushInProgress=true;
  const status=document.getElementById("firebaseCloudStatus");
  try{
-  const base=cloudRootRef(user);
-  if(status)status.textContent="再接続中…";
+  const base=cloudRootRef(user),queue=syncQueueEnsure();
   await firestore.enableNetwork();
-  const all=[
-   ...questions.filter(x=>x&&x.id).map(x=>({col:"questions",item:x})),
-   ...logs.filter(x=>x).map((x,i)=>({col:"logs",item:{...x,id:String(x.id||("legacy-"+i))}}))
-  ];
-  const pending=all.filter(({col,item})=>{
-   const remote=cloudRemoteData[col].get(String(item.id));
-   return !remote||!cloudSame(item,remote);
-  });
-  const total=pending.length;
-  if(total===0){
-   if(status)status.textContent="同期済み";
-   return;
+  for(const col of ["questions","logs"]){
+   const local=col==="questions"?questions:logs;
+   const byId=new Map(local.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
+   const deleteIds=[...new Set(queue[col].deleted.map(String))];
+   for(const id of deleteIds){
+    const tombstone={id,_deleted:true,_deletedAt:Date.now(),_deletedBy:user.uid,_syncUpdatedAt:Date.now()};
+    await base.collection(col).doc(id).set(tombstone,{merge:true});
+    cloudRemoteData[col].set(id,tombstone);
+    queue[col].deleted=queue[col].deleted.filter(x=>String(x)!==id);
+    queue[col].upsert=queue[col].upsert.filter(x=>String(x)!==id);
+    saveSyncQueue(queue);
+   }
+   const upsertIds=[...new Set(queue[col].upsert.map(String))];
+   for(const id of upsertIds){
+    const item=byId.get(id);
+    if(!item)continue;
+    const data={...JSON.parse(JSON.stringify(item)),_deleted:false,_syncUpdatedAt:Date.now()};
+    await base.collection(col).doc(id).set(data,{merge:true});
+    cloudRemoteData[col].set(id,{...data});
+    queue[col].upsert=queue[col].upsert.filter(x=>String(x)!==id);
+    saveSyncQueue(queue);
+   }
   }
-  let completed=0;
-  if(status)status.textContent="同期中…";
-  for(const {col,item} of pending){
-   const id=String(item.id);
-   const data={...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Date.now()};
-   if(status)status.textContent="同期中…";
-   let timeoutId;
-   try{
-    await Promise.race([
-     base.collection(col).doc(id).set(data,{merge:true}),
-     new Promise((_,reject)=>{timeoutId=setTimeout(()=>reject(Object.assign(new Error("Firestoreへの個別書き込みが20秒以内に完了しません。対象："+col+"/"+id+"。通信状態・Firestoreルールを確認してください。"),{code:"sync-timeout",syncDocument:col+"/"+id})),20000)})
-    ]);
-   }catch(error){
-    error.message=(error.message||"書き込みに失敗しました")+"（対象："+col+"/"+id+"）";
-    throw error;
-   }finally{clearTimeout(timeoutId)}
-   cloudRemoteData[col].set(id,{...data,id});
-   completed++;
-   if(status)status.textContent="同期中…";
-  }
-  if(status)status.textContent="同期完了";
+  if(status)status.textContent="同期完了（問題・編集・削除・学習記録）";
  }catch(error){
   if(status)status.textContent="自動同期の保存エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
   throw error;
@@ -481,13 +521,39 @@ async function pushLocalChangesToCloud(){
 function startRealtimeCloudSync(user){
  cloudUnsubs.forEach(fn=>{try{fn()}catch(e){}});
  cloudUnsubs=[];
- cloudSyncReady=false;
- cloudApplying=false;
+ cloudSyncReady=false;cloudApplying=false;
  cloudRemoteData={questions:new Map(),logs:new Map()};
+ if(!user)return;
  const status=document.getElementById("firebaseCloudStatus");
- const q=loadSyncQueue();
- const pending=q.questions.upsert.length+q.questions.deleted.length+q.logs.upsert.length+q.logs.deleted.length;
- if(status)status.textContent="同期準備中";
+ const base=cloudRootRef(user),ready={questions:false,logs:false},initial={questions:true,logs:true};
+ if(status)status.textContent="クラウドの最新データを確認しています…";
+ ["questions","logs"].forEach(col=>{
+  const unsub=base.collection(col).onSnapshot({includeMetadataChanges:true},snapshot=>{
+   if(snapshot.metadata&&snapshot.metadata.fromCache)return;
+   const docs=snapshot.docs.map(d=>({id:d.id,data:()=>d.data()}));
+   const first=!ready[col];
+   cloudApplying=true;
+   try{
+    mergeCloudSnapshot(col,docs,first);
+    cloudRemoteData[col]=new Map(docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
+    ready[col]=true;
+    if(ready.questions&&ready.logs){
+     cloudSyncReady=true;
+     syncBaseline={questions:syncItemMap(questions),logs:syncItemMap(logs)};
+     if(first||initial[col]){syncSaveLocal();initial[col]=false}
+     if(status)status.textContent="クラウド同期中";
+     refreshDeltaSyncButton();
+     scheduleCloudPush();
+    }
+   }catch(error){console.error("Realtime sync merge failed:",col,error);if(status)status.textContent="同期反映エラー："+(error.message||error)}
+   finally{cloudApplying=false}
+  },error=>{
+   console.error("Realtime sync listener failed:",col,error);
+   cloudSyncReady=false;
+   if(status)status.textContent="リアルタイム同期エラー ["+(error.code||"unknown")+"]："+(error.message||error);
+  });
+  cloudUnsubs.push(unsub);
+ });
  refreshDeltaSyncButton();
 }
 
