@@ -161,7 +161,7 @@
 </div>
 <div style="border-top:1px solid var(--line);padding-top:12px">
 <strong>CSV一括登録</strong>
-<p class="muted small">8列のテンプレートをダウンロードし、Googleスプレッドシートで問題を入力してCSV形式で保存してください。</p>
+<p class="muted small">9列のテンプレートをダウンロードし、Googleスプレッドシートで問題を入力してCSV形式で保存してください。</p>
 <div class="row">
 <button class="btn secondary" onclick="downloadCsvTemplate()">CSVテンプレート</button>
 <label class="btn" for="csvFile">CSVから問題を登録</label>
@@ -171,9 +171,9 @@
 </div>
 <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:14px">
 <strong>スプレッドシートから直接貼り付け</strong>
-<p class="muted small">次の7列をこの順番でコピーして貼り付けてください（タブ区切り）。見出し行はあってもなくても大丈夫です。</p>
-<div class="muted small">学年　科目　回　単元　問題　解答　解説</div>
-<div class="field"><textarea id="pasteQuestions" placeholder="小4	理科	17	水溶液	水に溶けたとき電流を通す物質は？	電解質	水溶液中で電流を通す物質。"></textarea></div>
+<p class="muted small">CSVテンプレートと同じ9列をこの順番でコピーして貼り付けてください（タブ区切り）。見出し行はあってもなくても大丈夫です。</p>
+<div class="muted small">学年　科目　回　単元　回答形式　問題　選択肢　正解　解説</div>
+<div class="field"><textarea id="pasteQuestions" placeholder="小5	理科	17	水溶液	multi_choice	水に溶けたとき電流を通すものを2つ選べ	食塩水|砂糖水|塩酸|エタノール水溶液	食塩水|塩酸	複数の正解は「|」で区切る"></textarea></div>
 <div class="row"><button class="btn secondary" onclick="previewPastedTsv()">登録内容を確認</button><button class="btn" id="pasteCommitBtn" onclick="commitPastedTsv()" disabled>確認して登録</button><button class="btn ghost" onclick="clearPastedTsv()">クリア</button></div>
 <div id="pasteStatus" class="muted small" role="status" aria-live="polite" style="margin-top:10px"></div>
 <div id="pastePreview" class="card hide" style="margin-top:10px" aria-live="polite"></div>
