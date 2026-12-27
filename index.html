@@ -1199,9 +1199,6 @@ function parsePastedTsv(){
   else if(cols.length>=6){[d.grade,d.subject,d.session,d.question,d.answer,d.explanation]=cols;d.question_type='word'}
   else{errors.push({line:lineNo,message:'列数が不足しています。9列のTSVか確認してください。'});return}
  }
- else if(cols.length===7){[d.grade,d.subject,d.session,d.topic,d.question,d.answer,d.explanation]=cols;d.question_type='word'}
- else if(cols.length>=6){[d.grade,d.subject,d.session,d.question,d.answer,d.explanation]=cols;d.question_type='word'}
- else{errors.push({line:lineNo,message:'列数が不足しています。'});return}
  const type=['choice','multi_choice'].includes(norm(d.question_type))?norm(d.question_type):'word',question=d.question||'',answer=d.answer||'',options=String(d.options||'').split('|').map(x=>x.trim()).filter(Boolean),correct=type==='multi_choice'?answer.split('|').map(x=>x.trim()).filter(Boolean):[answer];
  if(!d.grade||!['理科','社会','国語','算数','その他'].includes(d.subject)||!d.session||!question||!answer||((type==='choice'||type==='multi_choice')&&(options.length<2||!correct.length||correct.some(x=>!options.includes(x))))){errors.push({line:lineNo,message:'学年・科目・回・問題・正解、または選択肢を確認してください。'});return}
  const session=normalizeSessionLabel(d.session),topic=d.topic||'',unit=[d.grade,session,topic].filter(Boolean).join('・'),key=[d.subject,unit,question,answer].join('\u241f');
