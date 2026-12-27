@@ -668,27 +668,42 @@ function getQuestionFieldDifferences(local,cloud){
 async function reviewQuestionConflicts(){
  const user=firebaseAuth.currentUser,status=document.getElementById("firebaseConflictStatus"),panel=document.getElementById("firebaseConflictPanel"),list=document.getElementById("firebaseConflictList"),button=document.getElementById("firebaseConflictReviewBtn");
  if(!user){if(status)status.textContent="Googleログインが必要です。";return}
- panel.classList.remove("hide");button.disabled=true;status.textContent="競合データを確認しています…";list.innerHTML="";
+ panel.classList.remove("hide");button.disabled=true;status.textContent="保留中の問題を確認しています…";list.innerHTML="";
  try{
   const ref=firestore.collection("users").doc(user.uid).collection("questions");
-  const queue=loadSyncQueue(),ids=new Set(queue.questions.upsert.map(String));
+  const queue=loadSyncQueue(),upsertIds=[...new Set(queue.questions.upsert.map(String))],deletedIds=[...new Set(queue.questions.deleted.map(String))],ids=[...new Set([...upsertIds,...deletedIds])];
   const snap=await ref.get({source:"server"});
   const remote=new Map(snap.docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
   const local=new Map(questions.filter(q=>q&&q.id).map(q=>[String(q.id),q]));
-  const conflicts=[];
-  for(const id of ids){
-   const l=local.get(id),c=remote.get(id);
-   if(!l||!c||c._deleted||cloudSame(l,c))continue;
-   const lt=Number(l.updatedAt||l._syncUpdatedAt||0),rt=Number(c.updatedAt||c._syncUpdatedAt||0);
-   if(!(lt>0&&rt>0&&lt!==rt)){
+  const entries=ids.map(id=>{
+   const l=local.get(id),c=remote.get(id),isDelete=deletedIds.includes(id);
+   let state="",details="",actions="";
+   if(isDelete){
+    state=c&&c._deleted?"削除反映済み（保留情報が残っています）":c?"端末で削除・クラウドに残存":"端末で削除・クラウド未登録";
+   }else if(l&&c&&c._deleted){
+    state="クラウドで削除済み・端末に残存";
+   }else if(l&&!c){
+    state="この端末のみ（クラウド未登録）";
+   }else if(!l&&c&&!c._deleted){
+    state="クラウドのみ（この端末に未登録）";
+   }else if(!l&&!c){
+    state="両方に存在しない（古い保留情報）";
+   }else if(l&&c&&cloudSame(l,c)){
+    state="内容一致（同期済みの可能性）";
+   }else{
+    state="端末とクラウドで内容が不一致";
     const differences=getQuestionFieldDifferences(l,c);
-    if(differences.length)conflicts.push({id,local:l,cloud:c,differences});
+    details=differences.map(d=>'<div style="margin-top:8px;padding-top:7px;border-top:1px solid var(--line)"><strong>'+esc(d.label)+'</strong><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px"><div class="small"><span class="muted">この端末</span><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.local)+'</div></div><div class="small"><span class="muted">クラウド</span><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.cloud)+'</div></div></div></div>').join("");
+    actions='<div class="row" style="margin-top:12px"><button class="btn small" onclick="resolveQuestionConflict(\''+esc(id)+'\',\'local\')">この端末の内容を採用</button><button class="btn secondary small" onclick="resolveQuestionConflict(\''+esc(id)+'\',\'cloud\')">クラウドの内容を採用</button></div>';
    }
-  }
-  if(!conflicts.length){status.textContent="現在、解消が必要な競合はありません。";list.innerHTML='<div class="muted small">競合はありません。</div>';return}
-  status.textContent=conflicts.length+"問の競合があります。差分のある項目だけを表示しています。";
-  list.innerHTML=conflicts.map(x=>'<div class="card" style="margin-top:10px;padding:12px"><div class="between"><strong>問題ID：'+esc(x.id)+'</strong><span class="pill">'+x.differences.length+'項目に差分</span></div>'+x.differences.map(d=>'<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><strong>'+esc(d.label)+'</strong><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:5px"><div class="small"><span class="muted">この端末</span><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.local)+'</div></div><div class="small"><span class="muted">クラウド</span><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(d.cloud)+'</div></div></div></div>').join("")+'<div class="row" style="margin-top:12px"><button class="btn small" onclick="resolveQuestionConflict(\''+esc(x.id)+'\',\'local\')">この端末の内容を採用</button><button class="btn secondary small" onclick="resolveQuestionConflict(\''+esc(x.id)+'\',\'cloud\')">クラウドの内容を採用</button></div></div>').join("");
- }catch(error){status.textContent="競合確認エラー："+(error.message||error)}
+   const title=(l&&l.question)||(c&&c.question)||"問題文を取得できません";
+   const meta=[(l&&l.subject)||(c&&c.subject)||"",(l&&l.unit)||(c&&c.unit)||""].filter(Boolean).join("／");
+   return '<div class="card" style="margin-top:9px;padding:12px"><div class="between"><strong>'+esc(meta||"問題")+'</strong><span class="pill">'+esc(state)+'</span></div><div style="font-weight:700;margin-top:7px;overflow-wrap:anywhere">'+esc(title)+'</div><div class="muted small" style="margin-top:5px">問題ID：'+esc(id)+'</div>'+details+actions+'</div>';
+  });
+  if(!entries.length){status.textContent="保留中の問題はありません。";list.innerHTML='<div class="muted small">保留中の問題はありません。</div>';return}
+  status.textContent="保留中の問題："+entries.length+"問（端末 "+local.size+"問／クラウド "+remote.size+"問を照合）";
+  list.innerHTML=entries.join("");
+ }catch(error){status.textContent="保留一覧の取得エラー："+(error.message||error)}
  finally{button.disabled=false}
 }
 async function resolveQuestionConflict(id,choice){
