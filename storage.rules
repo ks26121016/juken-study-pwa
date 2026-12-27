@@ -1,0 +1,20 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function isFamilyMember(familyId) {
+      return signedIn() &&
+        firestore.exists(/databases/(default)/documents/families/$(familyId)/members/$(request.auth.uid));
+    }
+
+    // Existing private image storage.
+    match /users/{userId}/questions/{questionId}/{fileName} {
+      allow read, write: if signedIn() && request.auth.uid == userId;
+    }
+
+    // Images attached to shared family questions.
+    match /families/{familyId}/questions/{questionId}/{fileName} {
+      allow read, write: if isFamilyMember(familyId);
+    }
+  }
+}
