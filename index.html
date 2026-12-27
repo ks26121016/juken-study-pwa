@@ -525,7 +525,7 @@ async function sendQueuedQuestionUpserts(){
 }
 
 function currentFamilyId(){return localStorage.getItem("jukenStudy.familyId")||""}
-function cloudRootRef(user=firebaseAuth.currentUser){if(!user)throw new Error("Googleログインが必要です。");const familyId=currentFamilyId();return familyId?firestore.collection("families").doc(familyId):cloudRootRef(user)}
+function cloudRootRef(user=firebaseAuth.currentUser){if(!user)throw new Error("Googleログインが必要です。");const familyId=currentFamilyId();return familyId?firestore.collection("families").doc(familyId):firestore.collection("users").doc(user.uid)}
 function cloudStoragePrefix(user=firebaseAuth.currentUser){const familyId=currentFamilyId();return familyId?"families/"+familyId:"users/"+user.uid}
 function setFamilyMessage(message,isError=false){const el=document.getElementById("familyShareMessage");if(el){el.textContent=message;el.className=(isError?"error":"muted")+" small";}}
 async function refreshFamilyPanel(){
@@ -536,7 +536,7 @@ async function refreshFamilyPanel(){
  if(fid){try{const member=await firestore.collection("families").doc(fid).collection("members").doc(user.uid).get({source:"server"});if(!member.exists){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;setFamilyMessage("保存されている家族情報を確認できません。招待コードで再参加してください。",true);return}if(state)state.textContent="共有中";if(invite)invite.disabled=false;create.disabled=true;setFamilyMessage("家族データを共有中です。問題・学習履歴の同期は「同期する」から実行できます。");}catch(e){if(state)state.textContent="確認エラー";setFamilyMessage("家族情報を確認できません ["+(e.code||"error")+"]："+e.message,true)}}else{if(state)state.textContent="未設定";if(invite)invite.disabled=true;setFamilyMessage("家族を作成するか、招待コードを入力して参加してください。")}
 }
 async function copyPersonalDataIntoFamily(user,familyId){
- const personal=cloudRootRef(user),family=firestore.collection("families").doc(familyId);
+ const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
  for(const col of ["questions","logs"]){const [source,target]=await Promise.all([personal.collection(col).get({source:"server"}),family.collection(col).get({source:"server"})]);const existing=new Set(target.docs.map(d=>d.id));const missing=source.docs.filter(d=>!existing.has(d.id));for(let i=0;i<missing.length;i+=400){const batch=firestore.batch();missing.slice(i,i+400).forEach(d=>batch.set(family.collection(col).doc(d.id),d.data(),{merge:false}));await batch.commit()}}
 }
 async function createFamilySpace(){
