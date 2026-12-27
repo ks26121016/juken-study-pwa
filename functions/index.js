@@ -111,6 +111,7 @@ exports.generateStudyQuestions = onCall({
     "参考問題は既出問題の確認用です。問題文・数値・問い方をコピーせず、同じ知識を別の角度から問う新しい問題を作ってください。",
     "各問題は単独で意味が通じるようにし、曖昧な表現や複数の正解が成立する問いを避けてください。",
     "choiceは必ず異なる選択肢を4つ作り、answerはoptionsのうち1つと完全一致させてください。誤答選択肢はもっともらしくても、教材の記述に照らして明確に誤りと判定できるものにしてください。",
+    "questionTypeがchoiceなら全問をchoice、wordなら全問をwordにしてください。mixedならchoiceとwordをほぼ半数ずつ含めてください。",
     "wordは短く明確な答えにし、optionsは空配列にしてください。",
     "explanationには正解の理由を教材の内容に沿って説明してください。根拠が弱い補足知識を追加しないでください。",
     "同じ論点・同じ問い方の重複を避け、知識確認だけでなく因果関係・比較・資料の読み取りにつながる問いも適度に含めてください。",
@@ -158,6 +159,9 @@ exports.generateStudyQuestions = onCall({
       if (!question || !answer || !explanation || !key || seen.has(key)) {
         throw new Error("空欄または重複した問題が含まれています。");
       }
+      if ((questionType === "choice" && type !== "choice") || (questionType === "word" && type !== "word")) {
+        throw new Error("指定した問題形式と異なる問題が生成されました。");
+      }
       seen.add(key);
       if (type === "choice" && (options.length !== 4 || new Set(options).size !== 4 || !options.includes(answer))) {
         throw new Error("選択問題の選択肢または正解の形式が不正です。");
@@ -167,6 +171,12 @@ exports.generateStudyQuestions = onCall({
       }
       return { grade, subject, session, topic, questionType: type, question, options, answer, explanation };
     });
+
+    if (questionType === "mixed") {
+      const hasChoice = validated.some(item => item.questionType === "choice");
+      const hasWord = validated.some(item => item.questionType === "word");
+      if (!hasChoice || !hasWord) throw new Error("ミックス形式には選択問題と一問一答の両方が必要です。");
+    }
 
     logger.info("AI study questions generated", {
       uid: request.auth.uid,
