@@ -187,7 +187,7 @@
 <div class="grid" style="margin-top:14px"><div class="card"><div class="muted">解答数</div><div class="stat" id="attempts">0</div></div><div class="card"><div class="muted">正答率</div><div class="stat" id="accuracy">—</div></div></div>
 <div class="section-title">科目別の状況</div><div class="card" id="subjectStats"></div>
 <div class="section-title">日別正答率の推移</div><div class="card"><div class="muted small">理科・社会の正答率（%）</div><div id="accuracyChart"></div></div>
-<div class="section-title">日別解答数の推移</div><div class="card"><div class="muted small">理科・社会の解答数（問）</div><div id="countChart"></div></div>
+<div class="section-title">日別解答数の推移</div><div class="card"><div class="muted small">回答数（問）</div><div id="countChart"></div></div>
 <div class="section-title">学習履歴（日付・時刻）</div><div class="card" id="recentStats"><div class="empty">まだ学習記録がありません。</div></div>
 </section>
 </main></div>
@@ -262,7 +262,7 @@ firebaseAuth.onAuthStateChanged(user => {
 </script>
 <script>
 const KEY='jukenStudy.questions.v1', LOG='jukenStudy.logs.v1';
-let questions=load(KEY,[]), logs=load(LOG,[]), quizItems=[], quizIndex=0, quizCorrect=0;
+let questions=load(KEY,[]), logs=load(LOG,[]).map(x=>x&&x.id?x:{...x,id:'legacy-log-'+uid()}), quizItems=[], quizIndex=0, quizCorrect=0;
 const SYNC_QUEUE_KEY="jukenStudy.syncQueue.v2";
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}}
 function syncItemMap(items){const m=new Map();(items||[]).forEach(x=>{if(x&&x.id)m.set(String(x.id),JSON.stringify(x))});return m}
@@ -556,6 +556,36 @@ async function syncQuestionDifferencesBothWays(){
   saveSyncQueue(latest);
   renderQuestions();renderHome();renderStats();
 
+  // Learning logs are append-only records in their own Firestore subcollection.
+  // Upload local-only records and import cloud-only records; never duplicate matching IDs.
+  let logsUploaded=0,logsDownloaded=0,logConflicts=0;
+  const logRef=firestore.collection("users").doc(user.uid).collection("logs");
+  if(status)status.textContent="学習ログを双方向同期しています…";
+  const logSnap=await logRef.get({source:"server"});
+  const remoteLogs=new Map(logSnap.docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
+  const localLogs=new Map(logs.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
+  for(const [id,item] of localLogs){
+   const cloud=remoteLogs.get(id);
+   if(!cloud){
+    await logRef.doc(id).set({...JSON.parse(JSON.stringify(item)),_syncUpdatedAt:Date.now()});
+    logsUploaded++;
+   }else if(!cloudSame(item,cloud)){
+    // A log is an immutable answer event. Keep both sides untouched if the same ID differs.
+    logConflicts++;
+   }
+  }
+  const localLogIds=new Set(localLogs.keys());
+  const cloudOnlyLogs=[...remoteLogs.entries()].filter(([id,item])=>!localLogIds.has(id)&&item&&!item._deleted);
+  if(cloudOnlyLogs.length){
+   logs=[...cloudOnlyLogs.map(([id,item])=>({...item,id})),...logs];
+   logsDownloaded=cloudOnlyLogs.length;
+   localStorage.setItem(LOG,JSON.stringify(logs));
+   syncBaseline.logs=syncItemMap(logs);
+   const latestLogQueue=loadSyncQueue();
+   latestLogQueue.logs.upsert=[];
+   saveSyncQueue(latestLogQueue);
+   renderStats();
+  }
   let imagesUploaded=0,imagesFailed=0,imagesSkipped=0;
   for(const question of questions){
    try{
@@ -570,8 +600,8 @@ async function syncQuestionDifferencesBothWays(){
     }
    }catch(imageError){imagesFailed++;console.warn("Question image cloud upload failed:",question.id,imageError)}
   }
-  if(status)status.textContent="同期完了：追加・更新の送信 "+pushed+"件／更新反映 "+updated+"件／取得 "+pulled+"件／削除をクラウドへ "+deletedRemote+"件・端末へ "+deletedLocal+"件／競合保留 "+conflicts+"件。";
-  alert("問題の同期が完了しました。\nクラウドへ追加："+pushed+"件\n新しい修正を反映："+updated+"件\nクラウドから取得："+pulled+"件\n削除をクラウドへ反映："+deletedRemote+"件\n削除を端末へ反映："+deletedLocal+"件\n競合のため保留："+conflicts+"件\n画像の新規保存："+imagesUploaded+"枚／既存スキップ："+imagesSkipped+"枚"+(imagesFailed?"\n画像保存失敗："+imagesFailed+"枚":""));
+  if(status)status.textContent="同期完了：問題の送信 "+pushed+"件／更新 "+updated+"件／取得 "+pulled+"件。学習ログ：送信 "+logsUploaded+"件／取得 "+logsDownloaded+"件／同一IDの差異 "+logConflicts+"件。問題の削除反映 "+(deletedRemote+deletedLocal)+"件／問題競合 "+conflicts+"件。";
+  alert("双方向同期が完了しました。\n問題：送信 "+pushed+"件／更新 "+updated+"件／取得 "+pulled+"件\n学習ログ：送信 "+logsUploaded+"件／取得 "+logsDownloaded+"件／同一IDの差異 "+logConflicts+"件\n問題の削除反映：クラウド "+deletedRemote+"件／端末 "+deletedLocal+"件\n問題の競合保留："+conflicts+"件\n画像：新規保存 "+imagesUploaded+"枚／既存スキップ "+imagesSkipped+"枚"+(imagesFailed?"\n画像保存失敗："+imagesFailed+"枚":""));
  }catch(error){
   console.error("Bidirectional question sync failed:",error);
   if(status)status.textContent="同期エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明")+"。端末内データは保持しています。";
@@ -857,7 +887,24 @@ function renderStats(){
  const days=[];if(from&&to){let d=new Date(from);while(d<=to&&days.length<366){days.push(new Date(d));d.setDate(d.getDate()+1)}}else if(from){let d=new Date(from);for(let i=0;i<90;i++){days.push(new Date(d));d.setDate(d.getDate()+1)}}else{const min=filtered.length?new Date(Math.min(...filtered.map(x=>new Date(x.date||0).getTime()))):now;min.setHours(0,0,0,0);let d=new Date(min);while(d<=now&&days.length<366){days.push(new Date(d));d.setDate(d.getDate()+1)}}
  const subjects=['理科','社会','国語','算数','その他'],labels=days.map(d=>(d.getMonth()+1)+'/'+d.getDate()),daily=subjects.map(subject=>days.map(d=>{const key=d.toLocaleDateString('sv-SE');const a=filtered.filter(x=>x.subject===subject&&new Date(x.date||0).toLocaleDateString('sv-SE')===key);return {n:a.length,rate:a.length?Math.round(a.filter(x=>x.correct).length/a.length*100):null}}));
  function lineSvg(){const W=680,H=220,L=38,R=12,T=12,B=35,innerW=W-L-R,innerH=H-T-B;let grid=[0,25,50,75,100].map(v=>'<line x1="'+L+'" y1="'+(T+innerH*(1-v/100))+'" x2="'+(W-R)+'" y2="'+(T+innerH*(1-v/100))+'" stroke="#dce4ed"/><text x="'+(L-7)+'" y="'+(T+innerH*(1-v/100)+4)+'" text-anchor="end" font-size="10" fill="#718096">'+v+'</text>').join('');let colors=['#2876b8','#e08a32','#16845b','#8755b5','#64748b'];let paths=daily.map((arr,j)=>{let pts=arr.map((v,i)=>v.rate===null?null:(L+(days.length<2?innerW/2:i*innerW/(days.length-1)))+','+(T+innerH*(1-v.rate/100))).filter(Boolean);return pts.length?'<polyline fill="none" stroke="'+colors[j]+'" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="'+pts.join(' ')+'"/>':''}).join('');let dots=daily.map((arr,j)=>arr.map((v,i)=>v.rate===null?'':'<circle cx="'+(L+(days.length<2?innerW/2:i*innerW/(days.length-1)))+'" cy="'+(T+innerH*(1-v.rate/100))+'" r="3.5" fill="'+colors[j]+'"/>').join('')).join('');return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="日別正答率グラフ" style="width:100%;height:auto">'+grid+paths+dots+labels.map((x,i)=>i%Math.max(1,Math.ceil(labels.length/7))===0?'<text x="'+(L+(days.length<2?innerW/2:i*innerW/(days.length-1)))+'" y="'+(H-10)+'" text-anchor="middle" font-size="10" fill="#718096">'+x+'</text>':'').join('')+'</svg><div class="row">'+subjects.map((s,i)=>'<span style="color:'+colors[i]+'">● '+s+'</span>').join('')+'</div>'}
- function barSvg(){const W=900,H=260,L=48,R=16,T=18,B=42,iw=W-L-R,ih=H-T-B,step=iw/Math.max(1,days.length),max=Math.max(5,Math.ceil(Math.max(...daily.flatMap(a=>a.map(v=>v.n)))/5)*5),colors=['#2876b8','#e08a32','#16845b','#8755b5','#64748b'],bw=Math.max(2,Math.min(8,step*.14));let grid=[0,Math.ceil(max/2),max].map(v=>'<line x1="'+L+'" y1="'+(T+ih*(1-v/max))+'" x2="'+(W-R)+'" y2="'+(T+ih*(1-v/max))+'" stroke="#dce4ed"/><text x="'+(L-8)+'" y="'+(T+ih*(1-v/max)+4)+'" text-anchor="end" font-size="11" fill="#718096">'+v+'</text>').join('');let bars=daily.map((arr,j)=>arr.map((v,i)=>{let h=v.n/max*ih,x=L+i*step+step/2+(j-2)*(bw+1);return '<rect x="'+x+'" y="'+(T+ih-h)+'" width="'+bw+'" height="'+h+'" rx="2" fill="'+colors[j]+'"><title>'+labels[i]+' '+subjects[j]+'：'+v.n+'問</title></rect>'}).join('')).join('');return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="日別解答数グラフ" style="width:100%;height:auto">'+grid+'<line x1="'+L+'" y1="'+(T+ih)+'" x2="'+(W-R)+'" y2="'+(T+ih)+'" stroke="#aab7c5"/>'+bars+labels.map((v,i)=>i%Math.max(1,Math.ceil(labels.length/10))===0?'<text x="'+(L+(i+.5)*step)+'" y="'+(H-12)+'" text-anchor="middle" font-size="11" fill="#718096">'+v+'</text>':'').join('')+'</svg><div class="row">'+subjects.map((s,i)=>'<span style="color:'+colors[i]+'">● '+s+'</span>').join('')+'</div>'}
+ function barSvg(){
+  const W=900,H=260,L=48,R=16,T=18,B=42,iw=W-L-R,ih=H-T-B,step=iw/Math.max(1,days.length);
+  const totals=days.map((_,i)=>daily.reduce((sum,arr)=>sum+arr[i].n,0));
+  const max=Math.max(5,Math.ceil(Math.max(0,...totals)/5)*5);
+  const colors=['#2876b8','#e08a32','#16845b','#8755b5','#64748b'];
+  const bw=Math.max(3,Math.min(24,step*.68));
+  let grid=[0,Math.ceil(max/2),max].map(v=>'<line x1="'+L+'" y1="'+(T+ih*(1-v/max))+'" x2="'+(W-R)+'" y2="'+(T+ih*(1-v/max))+'" stroke="#dce4ed"/><text x="'+(L-8)+'" y="'+(T+ih*(1-v/max)+4)+'" text-anchor="end" font-size="11" fill="#718096">'+v+'</text>').join('');
+  let bars=days.map((day,i)=>{
+   let stack=0,x=L+(i+.5)*step-bw/2;
+   return daily.map((arr,j)=>{
+    const n=arr[i].n;if(!n)return '';
+    const h=n/max*ih,y=T+ih-(stack+n)/max*ih;stack+=n;
+    return '<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+h+'" fill="'+colors[j]+'"><title>'+labels[i]+' '+subjects[j]+'：'+n+'問</title></rect>';
+   }).join('');
+  }).join('');
+  let totalLabels=totals.map((n,i)=>n?'<text x="'+(L+(i+.5)*step)+'" y="'+(T+ih-n/max*ih-5)+'" text-anchor="middle" font-size="10" fill="#526174">'+n+'</text>':'').join('');
+  return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="科目別の日別回答数の縦積み棒グラフ" style="width:100%;height:auto">'+grid+'<line x1="'+L+'" y1="'+(T+ih)+'" x2="'+(W-R)+'" y2="'+(T+ih)+'" stroke="#aab7c5"/>'+bars+totalLabels+labels.map((v,i)=>i%Math.max(1,Math.ceil(labels.length/10))===0?'<text x="'+(L+(i+.5)*step)+'" y="'+(H-12)+'" text-anchor="middle" font-size="11" fill="#718096">'+v+'</text>':'').join('')+'</svg><div class="row">'+subjects.map((name,i)=>'<span style="color:'+colors[i]+'">● '+name+'</span>').join('')+'</div>';
+ }
  document.getElementById('accuracyChart').innerHTML=days.length?lineSvg():'データがありません。';document.getElementById('countChart').innerHTML=days.length?barSvg():'データがありません。';
  const recent=filtered.slice().sort((a,b)=>new Date(b.date||0)-new Date(a.date||0)).slice(0,30);
  document.getElementById('recentStats').innerHTML=recent.length?recent.map(x=>{const d=new Date(x.date||0),dt=isNaN(d)?'日時不明':d.toLocaleString('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});return '<div class="list-item between"><div><div>'+dt+'</div><div class="muted small">'+esc(x.subject)+'：'+esc((questions.find(q=>q.id===x.questionId)||{}).question||'削除済みの問題')+'</div></div><span class="'+(x.correct?'success':'error')+'">'+(x.correct?'正解':'不正解')+'</span></div>'}).join(''):'<div class="empty">この期間の学習記録はありません。</div>';
