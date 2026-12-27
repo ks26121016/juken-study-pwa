@@ -146,29 +146,6 @@
 </section>
 <section id="manage" class="panel">
 <div class="between"><div><h1 style="font-size:22px;margin:0">問題管理</h1><div class="muted">問題を追加・編集・削除できます。</div></div><button class="btn" onclick="newQuestion()">＋ 問題追加</button></div>
-<div id="editorHome"></div>
-<div id="editor" class="card hide" style="margin-top:14px">
-<h3 id="editorTitle" style="margin-top:0">問題を追加</h3><div class="editor-hint">この画面で問題の内容・画像を編集できます</div>
-<input type="hidden" id="editId">
-<div class="grid"><div class="field"><label>科目</label><select id="fSubject"><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></div><div class="field"><label>学年</label><select id="fGrade"><option value="小4">小4</option><option value="小5">小5</option><option value="小6">小6</option></select></div></div><div class="grid"><div class="field"><label>回・区分</label><input id="fSession" placeholder="例：第17回、同期テスト、総合回"></div><div class="field"><label>単元</label><input id="fTopic" placeholder="例：水溶液"></div></div>
-<div class="field"><label>回答形式</label><select id="fQuestionType" onchange="toggleOptionsField()"><option value="word">単語・記述で回答</option><option value="choice">選択肢から1つ選ぶ</option><option value="multi_choice">選択肢から複数選ぶ</option></select><div class="muted small">複数選択の正解は「正解」欄に | 区切りで入力します。</div></div>
-<div class="field"><label>問題</label><textarea id="fQuestion" placeholder="例：水に溶けたとき、電流を通す物質を何という？"></textarea></div><div class="field"><label>問題画像（任意）</label><input id="fImage" type="file" accept="image/*" onchange="previewQuestionImage()"><div class="muted small">写真・グラフ・図を追加できます（15MB以下）。</div><div id="fImagePreview" class="row" style="align-items:center;margin-top:8px"></div><button type="button" class="btn ghost small hide" id="removeImageBtn" onclick="removeQuestionImage()">画像を削除</button></div>
-<div class="field" id="optionsField"><label>選択肢（選択問題の場合・1行に1つ）</label><textarea id="fOptions" placeholder="選択肢を1行に1つずつ入力"></textarea></div>
-<div class="field"><label>正解</label><textarea id="fAnswer" placeholder="例：電解質"></textarea></div>
-<div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
-<div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
-</div>
-<div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label class="filter-status">学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
-<div class="card" style="margin:10px 0;padding:12px">
-<div class="between"><strong>一括削除</strong><span id="selectedQuestionCount" class="muted small">0問選択中</span></div>
-<div class="row" style="margin-top:9px">
-<button class="btn ghost small" onclick="selectVisibleQuestions(true)">表示中をすべて選択</button>
-<button class="btn ghost small" onclick="selectVisibleQuestions(false)">選択解除</button>
-<button class="btn danger small" onclick="deleteSelectedQuestions()">選択した問題を削除</button>
-</div>
-<div class="muted small" style="margin-top:7px">検索・科目フィルターで絞り込んでから選択すると、テストデータだけをまとめて削除できます。</div>
-</div>
-<div id="questionList" class="card"><div class="empty">まだ問題がありません。</div></div>
 <div class="section-title">問題データの入出力</div>
 <div class="card">
 <p class="muted">JSONは問題と学習記録のバックアップ用、CSVはスプレッドシートから問題を一括登録するために使います。</p>
@@ -208,6 +185,30 @@
 </div>
 <div class="muted small" style="margin-top:12px">※読み込みは既存データに追加します。同じ科目・単元・問題・答えの組み合わせは重複登録しません。</div>
 </div>
+<div id="editorHome"></div>
+<div id="editor" class="card hide" style="margin-top:14px">
+<h3 id="editorTitle" style="margin-top:0">問題を追加</h3><div class="editor-hint">この画面で問題の内容・画像を編集できます</div>
+<input type="hidden" id="editId">
+<div class="grid"><div class="field"><label>科目</label><select id="fSubject"><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></div><div class="field"><label>学年</label><select id="fGrade"><option value="小4">小4</option><option value="小5">小5</option><option value="小6">小6</option></select></div></div><div class="grid"><div class="field"><label>回・区分</label><input id="fSession" placeholder="例：第17回、同期テスト、総合回"></div><div class="field"><label>単元</label><input id="fTopic" placeholder="例：水溶液"></div></div>
+<div class="field"><label>回答形式</label><select id="fQuestionType" onchange="toggleOptionsField()"><option value="word">単語・記述で回答</option><option value="choice">選択肢から1つ選ぶ</option><option value="multi_choice">選択肢から複数選ぶ</option></select><div class="muted small">複数選択の正解は「正解」欄に | 区切りで入力します。</div></div>
+<div class="field"><label>問題</label><textarea id="fQuestion" placeholder="例：水に溶けたとき、電流を通す物質を何という？"></textarea></div><div class="field"><label>問題画像（任意）</label><input id="fImage" type="file" accept="image/*" onchange="previewQuestionImage()"><div class="muted small">写真・グラフ・図を追加できます（15MB以下）。</div><div id="fImagePreview" class="row" style="align-items:center;margin-top:8px"></div><button type="button" class="btn ghost small hide" id="removeImageBtn" onclick="removeQuestionImage()">画像を削除</button></div>
+<div class="field" id="optionsField"><label>選択肢（選択問題の場合・1行に1つ）</label><textarea id="fOptions" placeholder="選択肢を1行に1つずつ入力"></textarea></div>
+<div class="field"><label>正解</label><textarea id="fAnswer" placeholder="例：電解質"></textarea></div>
+<div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
+<div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
+</div>
+<div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label class="filter-status">学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
+<div class="card" style="margin:10px 0;padding:12px">
+<div class="between"><strong>一括削除</strong><span id="selectedQuestionCount" class="muted small">0問選択中</span></div>
+<div class="row" style="margin-top:9px">
+<button class="btn ghost small" onclick="selectVisibleQuestions(true)">表示中をすべて選択</button>
+<button class="btn ghost small" onclick="selectVisibleQuestions(false)">選択解除</button>
+<button class="btn danger small" onclick="deleteSelectedQuestions()">選択した問題を削除</button>
+</div>
+<div class="muted small" style="margin-top:7px">検索・科目フィルターで絞り込んでから選択すると、テストデータだけをまとめて削除できます。</div>
+</div>
+<div id="questionList" class="card"><div class="empty">まだ問題がありません。</div></div>
+
 </section>
 <section id="stats" class="panel">
 <h1 style="font-size:22px;margin:0">学習記録</h1><div class="muted">期間を選んで学習成果の推移を確認できます。</div>
@@ -832,6 +833,7 @@ async function saveQuestion(){
  if((type==='choice'||type==='multi_choice')&&(options.length<2||!ca.length||ca.some(x=>!options.includes(x)))){alert('選択肢と正解を確認してください。');return}
  try{
   let old=id?questions.find(x=>x.id===id):null;
+  q.createdAt=Number(old?.createdAt)||Date.now();q.updatedAt=Date.now();
   if(old){q.wrong=old.wrong;q.attempts=old.attempts;q.correct=old.correct}
   if(pendingQuestionImage)await putQuestionImage(q.id,pendingQuestionImage);
   if(removeExistingQuestionImage)await deleteQuestionImage(q.id);
@@ -868,7 +870,7 @@ function renderQuestions(){
  const el=document.getElementById('questionList'),count=document.getElementById('questionResultCount');
  if(count)count.textContent=arr.length+' / '+questions.length+'問';
  if(!arr.length){el.innerHTML='<div class="empty">該当する問題がありません。</div>';updateSelectedQuestionCount();return}
- el.innerHTML=arr.map(q=>{const attempts=Number(q.attempts||0),correct=Number(q.correct||0),rate=attempts?Math.round(correct/attempts*100):null;return `<article class="question-row" data-edit-slot="${esc(q.id)}"><div class="question-row-main"><label class="question-check"><input type="checkbox" class="question-select" value="${esc(q.id)}" ${selectedQuestionIds.has(q.id)?'checked':''} onchange="toggleQuestionSelection(this.value,this.checked)"><span class="muted small">選択</span></label><div class="question-row-content"><div class="question-tags"><span class="pill ${q.subject==='理科'?'science':q.subject==='社会'?'social':''}">${esc(q.subject||'科目未設定')}</span><span class="muted small">${esc([getQuestionGrade(q),getQuestionSession(q),getQuestionTopic(q)].filter(Boolean).join('・')||'分類未設定')}</span></div><div class="question-row-title">${esc(q.question)}</div><div class="muted small">正解 ${correct} / 解答 ${attempts} ・ 正答率 ${rate===null?'—':rate+'%'} ・ 間違い ${Number(q.wrong||0)}回</div></div><img data-question-thumb="${esc(q.id)}" alt="問題画像" title="登録画像" class="question-thumb"></div><div class="question-row-actions"><button class="btn ghost small" onclick="editQuestion('${q.id}')">編集</button><button class="btn danger small" onclick="deleteQuestion('${q.id}')">削除</button></div></article>`}).join('');
+ el.innerHTML=arr.map(q=>{const attempts=Number(q.attempts||0),correct=Number(q.correct||0),rate=attempts?Math.round(correct/attempts*100):null,created=Number(q.createdAt)||0,updated=Number(q.updatedAt)||created,now=Date.now(),isNew=updated>0&&now-updated>=0&&now-updated<=5*60*1000,fmt=t=>t?new Date(t).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'不明';return `<article class="question-row" data-edit-slot="${esc(q.id)}"><div class="question-row-main"><label class="question-check"><input type="checkbox" class="question-select" value="${esc(q.id)}" ${selectedQuestionIds.has(q.id)?'checked':''} onchange="toggleQuestionSelection(this.value,this.checked)"><span class="muted small">選択</span></label><div class="question-row-content"><div class="question-tags"><span class="pill ${q.subject==='理科'?'science':q.subject==='社会'?'social':''}">${esc(q.subject||'科目未設定')}</span><span class="muted small">${esc([getQuestionGrade(q),getQuestionSession(q),getQuestionTopic(q)].filter(Boolean).join('・')||'分類未設定')}</span>${isNew?'<span class="pill" style="background:#e8f4ff;color:#1762a1">New</span>':''}</div><div class="question-row-title">${esc(q.question)}</div><div class="muted small">追加：${fmt(created)} ・ 更新：${fmt(updated)}</div><div class="muted small">正解 ${correct} / 解答 ${attempts} ・ 正答率 ${rate===null?'—':rate+'%'} ・ 間違い ${Number(q.wrong||0)}回</div></div><img data-question-thumb="${esc(q.id)}" alt="問題画像" title="登録画像" class="question-thumb"></div><div class="question-row-actions"><button class="btn ghost small" onclick="editQuestion('${q.id}')">編集</button><button class="btn danger small" onclick="deleteQuestion('${q.id}')">削除</button></div></article>`}).join('');
  el.querySelectorAll('[data-question-thumb]').forEach(async img=>{try{const id=img.dataset.questionThumb,blob=await getQuestionImage(id);if(blob){img.src=URL.createObjectURL(blob);img.classList.add('visible')}else{const q=questions.find(x=>String(x.id)===String(id));if(q&&q.hasImage){const url=await getQuestionImageFromCloud(id);if(url){img.src=url;img.classList.add('visible')}}}}catch(e){}});
  updateSelectedQuestionCount();
 }
@@ -1014,7 +1016,7 @@ function renderStats(){
 }
 function blobToDataUrl(blob){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(r.error);r.readAsDataURL(blob)})}
 async function exportData(){try{const images=[];for(const q of questions){if(!q.id)continue;const blob=await getQuestionImage(q.id);if(blob)images.push({id:q.id,data:await blobToDataUrl(blob),type:blob.type||'image/webp'})}const payload={version:2,exportedAt:new Date().toISOString(),questions,logs,images};const blob=new Blob([JSON.stringify(payload)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='risha-study-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);alert('バックアップを保存しました。問題'+questions.length+'問・学習記録'+logs.length+'件・画像'+images.length+'枚')}catch(err){console.error(err);alert('バックアップに失敗しました。画像やブラウザの空き容量を確認してください。')}}
-async function importData(e){const file=e.target.files[0];if(!file)return;try{const d=JSON.parse(await file.text());if(!d||!Array.isArray(d.questions))throw Error('問題データが見つかりません');const existingIds=new Set(questions.map(q=>q.id)),added=d.questions.filter(q=>q&&q.question&&q.answer&&(!q.id||!existingIds.has(q.id))).map(q=>({...q,id:q.id||uid()}));const addedIds=new Set(added.map(q=>q.id));const incomingLogs=Array.isArray(d.logs)?d.logs.filter(x=>x&&x.date&&x.subject&&typeof x.correct==='boolean') : [];const logIds=new Set(logs.map(x=>x.id).filter(Boolean));const mergedLogs=[...incomingLogs.filter(x=>!x.id||!logIds.has(x.id)),...logs];questions=[...added,...questions];logs=mergedLogs;if(Array.isArray(d.images)){for(const item of d.images){if(item&&addedIds.has(item.id)&&typeof item.data==='string'&&item.data.startsWith('data:image/')){const blob=await (await fetch(item.data)).blob();await putQuestionImage(item.id,blob)}}}persist();renderQuestions();alert(`復元しました。問題${added.length}問を追加、学習記録${incomingLogs.length}件を取り込み、画像${Array.isArray(d.images)?d.images.filter(x=>x&&addedIds.has(x.id)).length:0}枚を復元しました。`)}catch(err){console.error(err);alert('復元に失敗しました。バックアップファイルの形式や内容を確認してください。')}finally{e.target.value=''}}
+async function importData(e){const file=e.target.files[0];if(!file)return;try{const d=JSON.parse(await file.text());if(!d||!Array.isArray(d.questions))throw Error('問題データが見つかりません');const existingIds=new Set(questions.map(q=>q.id)),added=d.questions.filter(q=>q&&q.question&&q.answer&&(!q.id||!existingIds.has(q.id))).map(q=>{const importedAt=Date.now();return {...q,id:q.id||uid(),createdAt:Number(q.createdAt)||importedAt,updatedAt:Number(q.updatedAt)||importedAt}});const addedIds=new Set(added.map(q=>q.id));const incomingLogs=Array.isArray(d.logs)?d.logs.filter(x=>x&&x.date&&x.subject&&typeof x.correct==='boolean') : [];const logIds=new Set(logs.map(x=>x.id).filter(Boolean));const mergedLogs=[...incomingLogs.filter(x=>!x.id||!logIds.has(x.id)),...logs];questions=[...added,...questions];logs=mergedLogs;if(Array.isArray(d.images)){for(const item of d.images){if(item&&addedIds.has(item.id)&&typeof item.data==='string'&&item.data.startsWith('data:image/')){const blob=await (await fetch(item.data)).blob();await putQuestionImage(item.id,blob)}}}persist();renderQuestions();alert(`復元しました。問題${added.length}問を追加、学習記録${incomingLogs.length}件を取り込み、画像${Array.isArray(d.images)?d.images.filter(x=>x&&addedIds.has(x.id)).length:0}枚を復元しました。`)}catch(err){console.error(err);alert('復元に失敗しました。バックアップファイルの形式や内容を確認してください。')}finally{e.target.value=''}}
 function downloadCsvTemplate(){
  const csv='grade,subject,session,topic,question_type,question,options,answer,explanation\r\n小5,理科,17,水溶液,multi_choice,水に溶けたとき電流を通すものを2つ選べ,食塩水|砂糖水|塩酸|エタノール水溶液,食塩水|塩酸,複数の正解は answer 欄を | で区切る\r\n';
  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
@@ -1072,7 +1074,7 @@ function importUpdateCsv(e){
     const question=get(row,'question'),options=get(row,'options').split('|').map(x=>x.trim()).filter(Boolean),answer=get(row,'answer'),explanation=get(row,'explanation');
     const correctAnswers=type==='multi_choice'?answer.split('|').map(x=>x.trim()).filter(Boolean):[answer];
     if(!grade||!['理科','社会','国語','算数','その他'].includes(subject)||!question||!answer||((type==='choice'||type==='multi_choice')&&(options.length<2||correctAnswers.some(x=>!options.includes(x))))){errors.push(line+'行目：必須項目または選択肢・正解を確認してください。');return}
-    questions[byId.get(id)]={...old,id,grade,subject,session,topic,unit:[grade,session,topic].filter(Boolean).join('・'),questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation};
+    questions[byId.get(id)]={...old,id,createdAt:Number(old.createdAt)||Date.now(),updatedAt:Date.now(),grade,subject,session,topic,unit:[grade,session,topic].filter(Boolean).join('・'),questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation};
     updated++;
    });
    if(updated){persist();renderQuestions()}
@@ -1108,7 +1110,7 @@ function parsePastedTsv(){
  const type=['choice','multi_choice'].includes(norm(d.question_type))?norm(d.question_type):'word',question=d.question||'',answer=d.answer||'',options=String(d.options||'').split('|').map(x=>x.trim()).filter(Boolean),correct=type==='multi_choice'?answer.split('|').map(x=>x.trim()).filter(Boolean):[answer];
  if(!d.grade||!['理科','社会','国語','算数','その他'].includes(d.subject)||!d.session||!question||!answer||((type==='choice'||type==='multi_choice')&&(options.length<2||!correct.length||correct.some(x=>!options.includes(x))))){errors.push({line:lineNo,message:'学年・科目・回・問題・正解、または選択肢を確認してください。'});return}
  const session=normalizeSessionLabel(d.session),topic=d.topic||'',unit=[d.grade,session,topic].filter(Boolean).join('・'),key=[d.subject,unit,question,answer].join('\u241f');
- if(existing.has(key)){duplicates++;return}existing.add(key);prepared.push({id:uid(),subject:d.subject,grade:d.grade,session,topic,unit,questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation:d.explanation||'',wrong:0,attempts:0,correct:0});
+ if(existing.has(key)){duplicates++;return}existing.add(key);const importedAt=Date.now();prepared.push({id:uid(),createdAt:importedAt,updatedAt:importedAt,subject:d.subject,grade:d.grade,session,topic,unit,questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation:d.explanation||'',wrong:0,attempts:0,correct:0});
  });
  return {prepared,duplicates,errors,hasHeader,before:questions.length};
 }
@@ -1140,7 +1142,7 @@ function importCsv(e){
  if(!['choice','multi_choice'].includes(type))type='word';let correct=type==='multi_choice'?answer.split('|').map(x=>x.trim()).filter(Boolean):[answer];
  if(!['理科','社会','国語','算数','その他'].includes(subject)||!question||['word','choice','multi_choice'].includes(question.toLowerCase())||!answer||((type==='choice'||type==='multi_choice')&&(options.length<2||!correct.length||correct.some(a=>!options.includes(a))))){invalid++;return}
  let formatted=session?(session.startsWith('第')||!/^\d+$/.test(session)?session:'第'+session+'回'):'';const unit=[grade,formatted,topic].filter(Boolean).join('・')
- let key=[subject,unit,question,answer].join(sep);if(existing.has(key)){duplicates++;return}existing.add(key);questions.unshift({id:uid(),subject,grade,session:formatted,topic,unit,questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation,wrong:0,attempts:0,correct:0});added++;
+ let key=[subject,unit,question,answer].join(sep);if(existing.has(key)){duplicates++;return}existing.add(key);const importedAt=Date.now();questions.unshift({id:uid(),createdAt:importedAt,updatedAt:importedAt,subject,grade,session:formatted,topic,unit,questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question,answer,explanation,wrong:0,attempts:0,correct:0});added++;
  });
  if(added){persist();renderQuestions()}status.textContent='登録完了：'+added+'問追加・'+duplicates+'問重複スキップ・'+invalid+'行読み込み対象外。';alert(status.textContent);
  }catch(err){status.textContent='読み込みエラー：'+err.message;alert(status.textContent)}e.target.value=''};reader.onerror=()=>{status.textContent='ファイルを読み込めませんでした。'};reader.readAsText(file,'UTF-8');
