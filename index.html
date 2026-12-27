@@ -229,14 +229,14 @@
 </div>
 
 <div class="io-section" style="border-top:1px solid var(--line);padding:9px 0">
-<div class="between" style="align-items:center"><strong>CSV一括登録</strong><span class="muted small">9列形式</span></div>
+<div class="between" style="align-items:center"><strong>新規問題のCSV一括登録</strong><span class="muted small">9列形式・必須項目あり</span></div>
 <div class="row" style="gap:6px;margin-top:6px"><button class="btn secondary small" onclick="downloadCsvTemplate()">CSVテンプレート</button><label class="btn small" for="csvFile">CSVから問題を登録</label><input id="csvFile" type="file" accept=".csv,text/csv" class="hide" onchange="importCsv(event)"></div>
 <div id="csvStatus" class="muted small" role="status" aria-live="polite" style="margin-top:5px">CSVの列：grade, subject, session, topic, question_type, question, options, answer, explanation</div>
 </div>
 
 <div class="io-section" style="border-top:1px solid var(--line);padding:9px 0">
-<strong>問題の一括エクスポート</strong>
-<p class="muted small" style="margin:3px 0 6px">問題IDで照合して一括更新できます。正答数・回答数は出力専用です。</p>
+<strong>登録済み問題の一括更新（変更列だけ）</strong>
+<p class="muted small" style="margin:3px 0 6px">問題IDで照合します。id列は必須、それ以外は変更したい列だけ指定できます。新規問題の追加には使えません。</p>
 <div class="row" style="gap:6px"><button class="btn secondary small" onclick="exportQuestionsCsv()">問題を一括エクスポート</button><label class="btn ghost small" for="updateCsvFile">一括更新CSVを読み込む</label><input id="updateCsvFile" type="file" accept=".csv,text/csv" class="hide" onchange="importUpdateCsv(event)"></div>
 <div id="updateCsvStatus" class="muted small" role="status" aria-live="polite" style="margin-top:5px">出力列：id, grade, subject, session, topic, question_type, question, options, answer, explanation, correct, attempts</div>
 </div>
