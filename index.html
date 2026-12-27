@@ -671,10 +671,13 @@ async function reviewQuestionConflicts(){
  panel.classList.remove("hide");button.disabled=true;status.textContent="保留中の問題を確認しています…";list.innerHTML="";
  try{
   const ref=firestore.collection("users").doc(user.uid).collection("questions");
-  const queue=loadSyncQueue(),upsertIds=[...new Set(queue.questions.upsert.map(String))],deletedIds=[...new Set(queue.questions.deleted.map(String))],ids=[...new Set([...upsertIds,...deletedIds])];
+  const queue=loadSyncQueue(),upsertIds=[...new Set((queue.questions?.upsert||[]).map(String))],deletedIds=[...new Set((queue.questions?.deleted||[]).map(String))];
   const snap=await ref.get({source:"server"});
   const remote=new Map(snap.docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
   const local=new Map(questions.filter(q=>q&&q.id).map(q=>[String(q.id),q]));
+  // 保留キューに載っていない差分も拾う。同期処理が検出した競合がキュー更新で消えた場合の救済。
+  const mismatchIds=[...local.keys()].filter(id=>{const l=local.get(id),c=remote.get(id);return !!c&&!c._deleted&&!cloudSame(l,c)});
+  const ids=[...new Set([...upsertIds,...deletedIds,...mismatchIds])];
   const entries=ids.map(id=>{
    const l=local.get(id),c=remote.get(id),isDelete=deletedIds.includes(id);
    let state="",details="",actions="";
@@ -701,7 +704,7 @@ async function reviewQuestionConflicts(){
    return '<div class="card" style="margin-top:9px;padding:12px"><div class="between"><strong>'+esc(meta||"問題")+'</strong><span class="pill">'+esc(state)+'</span></div><div style="font-weight:700;margin-top:7px;overflow-wrap:anywhere">'+esc(title)+'</div><div class="muted small" style="margin-top:5px">問題ID：'+esc(id)+'</div>'+details+actions+'</div>';
   });
   if(!entries.length){status.textContent="保留中の問題はありません。";list.innerHTML='<div class="muted small">保留中の問題はありません。</div>';return}
-  status.textContent="保留中の問題："+entries.length+"問（端末 "+local.size+"問／クラウド "+remote.size+"問を照合）";
+  status.textContent="確認対象："+entries.length+"問（保留キュー "+(upsertIds.length+deletedIds.length)+"件／端末・クラウド間の内容差分 "+mismatchIds.length+"件）";
   list.innerHTML=entries.join("");
  }catch(error){status.textContent="保留一覧の取得エラー："+(error.message||error)}
  finally{button.disabled=false}
