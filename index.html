@@ -64,6 +64,12 @@
 @media(max-width:600px){
  #firebaseAuthPanel{margin:10px 10px 0!important;padding:12px!important}
 }
+#editor{border:2px solid var(--blue);border-left-width:7px;box-shadow:0 6px 24px #173b6726;scroll-margin-top:86px}
+#editor.editor-attention{animation:editorAttention 1.1s ease-out}
+#editor #editorTitle{font-size:20px;padding:10px 12px;margin:-2px -2px 14px;background:#eaf2fb;border-radius:9px;color:var(--navy)}
+#editor .editor-hint{display:block;margin:-6px 0 12px;padding:8px 10px;border-radius:8px;background:#fff6df;color:#79540b;font-size:13px;font-weight:700}
+@keyframes editorAttention{0%{box-shadow:0 0 0 5px #2768a866,0 6px 24px #173b6726}100%{box-shadow:0 6px 24px #173b6726}}
+@media(max-width:600px){#editor{margin-top:12px!important;padding:14px!important;scroll-margin-top:78px}#editor #editorTitle{font-size:19px}}
 </style>
 </head>
 <body>
@@ -117,7 +123,7 @@
 <section id="manage" class="panel">
 <div class="between"><div><h1 style="font-size:22px;margin:0">問題管理</h1><div class="muted">問題を追加・編集・削除できます。</div></div><button class="btn" onclick="newQuestion()">＋ 問題追加</button></div>
 <div id="editor" class="card hide" style="margin-top:14px">
-<h3 id="editorTitle" style="margin-top:0">問題を追加</h3>
+<h3 id="editorTitle" style="margin-top:0">問題を追加</h3><div class="editor-hint">この画面で問題の内容・画像を編集できます</div>
 <input type="hidden" id="editId">
 <div class="grid"><div class="field"><label>科目</label><select id="fSubject"><option>理科</option><option>社会</option></select></div><div class="field"><label>学年</label><input id="fGrade" placeholder="例：小4"></div></div><div class="grid"><div class="field"><label>回・区分</label><input id="fSession" placeholder="例：第17回、同期テスト、総合回"></div><div class="field"><label>単元</label><input id="fTopic" placeholder="例：水溶液"></div></div>
 <div class="field"><label>回答形式</label><select id="fQuestionType" onchange="toggleOptionsField()"><option value="word">単語・記述で回答</option><option value="choice">選択肢から1つ選ぶ</option><option value="multi_choice">選択肢から複数選ぶ</option></select><div class="muted small">複数選択の正解は「正解」欄に | 区切りで入力します。</div></div>
@@ -686,8 +692,15 @@ async function loadEditorImage(id){
  }catch(error){p.textContent='画像を読み込めませんでした：'+(error.message||error)}
 }
 async function showQuizQuestionImage(q){const w=document.getElementById('quizQuestionImage'),im=document.getElementById('quizImage');if(quizImageUrl){URL.revokeObjectURL(quizImageUrl);quizImageUrl=null}w.classList.add('hide');im.removeAttribute('src');try{const b=await getQuestionImage(q.id);if(b&&quizItems[quizIndex]&&quizItems[quizIndex].id===q.id){quizImageUrl=URL.createObjectURL(b);im.src=quizImageUrl;w.classList.remove('hide');return}if(!b&&q.hasImage){const url=await getQuestionImageFromCloud(q.id);if(url&&quizItems[quizIndex]&&quizItems[quizIndex].id===q.id){im.src=url;w.classList.remove('hide')}}}catch(e){console.warn("Question image load failed:",e)}}
-function newQuestion(){document.getElementById('editor').classList.remove('hide');document.getElementById('fImage').value='';document.getElementById('fImagePreview').innerHTML='<span class="muted small">画像なし</span>';document.getElementById('removeImageBtn').classList.add('hide');pendingQuestionImage=null;removeExistingQuestionImage=false;document.getElementById('editorTitle').textContent='問題を追加';['editId','fGrade','fSession','fTopic','fQuestion','fAnswer','fExplanation','fOptions'].forEach(id=>document.getElementById(id).value='');document.getElementById('fSubject').value='理科';document.getElementById('fQuestionType').value='word';toggleOptionsField();document.getElementById('editor').scrollIntoView({behavior:'smooth'})}
-function closeEditor(){document.getElementById('editor').classList.add('hide')}
+function newQuestion(){document.getElementById('editor').classList.remove('hide');document.getElementById('fImage').value='';document.getElementById('fImagePreview').innerHTML='<span class="muted small">画像なし</span>';document.getElementById('removeImageBtn').classList.add('hide');pendingQuestionImage=null;removeExistingQuestionImage=false;document.getElementById('editorTitle').textContent='問題を追加';['editId','fGrade','fSession','fTopic','fQuestion','fAnswer','fExplanation','fOptions'].forEach(id=>document.getElementById(id).value='');document.getElementById('fSubject').value='理科';document.getElementById('fQuestionType').value='word';toggleOptionsField();focusQuestionEditor()}
+function closeEditor(){const el=document.getElementById('editor');el.classList.add('hide');el.classList.remove('editor-attention')}
+function focusQuestionEditor(){
+ const el=document.getElementById('editor');el.classList.remove('hide','editor-attention');
+ void el.offsetWidth;el.classList.add('editor-attention');
+ const top=el.getBoundingClientRect().top+window.pageYOffset-72;
+ window.scrollTo({top:Math.max(0,top),behavior:'smooth'});
+ setTimeout(()=>el.classList.remove('editor-attention'),1400);
+}
 function toggleOptionsField(){document.getElementById('optionsField').classList.toggle('hide',!['choice','multi_choice'].includes(document.getElementById('fQuestionType').value))}
 async function saveQuestion(){
  let id=document.getElementById('editId').value,type=document.getElementById('fQuestionType').value,options=document.getElementById('fOptions').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
@@ -714,7 +727,7 @@ async function saveQuestion(){
   pendingQuestionImage=null;removeExistingQuestionImage=false;document.getElementById('fImage').value='';
  }catch(err){alert('画像の保存に失敗しました。ブラウザの空き容量を確認してください。');console.error(err)}
 }
-function editQuestion(id){let q=questions.find(x=>x.id===id);if(!q)return;document.getElementById('editor').classList.remove('hide');document.getElementById('editorTitle').textContent='問題を編集';document.getElementById('editId').value=q.id;document.getElementById('fSubject').value=q.subject;document.getElementById('fGrade').value=getQuestionGrade(q);document.getElementById('fSession').value=getQuestionSession(q);document.getElementById('fTopic').value=getQuestionTopic(q);document.getElementById('fQuestion').value=q.question;document.getElementById('fAnswer').value=q.answer;document.getElementById('fExplanation').value=q.explanation;document.getElementById('fQuestionType').value=q.questionType||'word';document.getElementById('fOptions').value=(q.options||[]).join('\n');toggleOptionsField();document.getElementById('editor').scrollIntoView({behavior:'smooth'});loadEditorImage(id)}
+function editQuestion(id){let q=questions.find(x=>x.id===id);if(!q)return;document.getElementById('editor').classList.remove('hide');document.getElementById('editorTitle').textContent='問題を編集';document.getElementById('editId').value=q.id;document.getElementById('fSubject').value=q.subject;document.getElementById('fGrade').value=getQuestionGrade(q);document.getElementById('fSession').value=getQuestionSession(q);document.getElementById('fTopic').value=getQuestionTopic(q);document.getElementById('fQuestion').value=q.question;document.getElementById('fAnswer').value=q.answer;document.getElementById('fExplanation').value=q.explanation;document.getElementById('fQuestionType').value=q.questionType||'word';document.getElementById('fOptions').value=(q.options||[]).join('\n');toggleOptionsField();focusQuestionEditor();loadEditorImage(id)}
 function deleteQuestion(id){if(confirm('この問題を削除しますか？')){questions=questions.filter(q=>q.id!==id);deleteQuestionImage(id).catch(()=>{});persist();renderQuestions()}}
 let selectedQuestionIds=new Set();
 function updateSelectedQuestionCount(){const el=document.getElementById('selectedQuestionCount');if(el)el.textContent=selectedQuestionIds.size+'問選択中'}
