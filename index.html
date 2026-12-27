@@ -120,7 +120,7 @@
 <section id="firebaseAuthPanel" class="card" style="margin:12px 16px 0;padding:12px 16px">
 <div class="between" style="align-items:center;gap:10px">
 <div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="display:none"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div><div id="firebaseSyncProgress" class="hide" role="status" aria-live="polite" style="margin-top:6px;min-width:0"><div id="firebaseSyncProgressText" class="small" style="font-size:11px;line-height:1.3">同期準備中…</div><div style="height:5px;background:#e7edf3;border-radius:99px;overflow:hidden;margin-top:4px"><div id="firebaseSyncProgressBar" style="height:100%;width:0%;background:#2768a8;border-radius:99px;transition:width .2s"></div></div></div><div id="firebaseDiagnosticStatus" class="small" role="status" style="display:none;margin-top:8px;padding:10px;border:2px solid #b42318;border-radius:8px;background:#fff4f2;color:#8a1c13;white-space:pre-wrap;font-weight:600"></div></div>
-<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseQuestionDiffSyncBtn" class="btn secondary hide" type="button">同期する</button><button id="firebaseConflictReviewBtn" class="btn secondary hide" type="button">競合確認</button></div>
+<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseQuestionDiffSyncBtn" class="btn secondary hide" type="button">同期する</button><button id="pcAuthoritativeSyncBtn" class="btn secondary hide" type="button" onclick="syncPcAsSource()">PCを正として完全同期</button><button id="firebaseConflictReviewBtn" class="btn secondary hide" type="button">競合確認</button></div>
 </div>
 <div id="firebaseConflictPanel" class="hide" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><strong>競合した問題</strong><div id="firebaseConflictStatus" class="muted small" style="margin:6px 0">未確認</div><div id="firebaseConflictList"></div></div>
 </section>
@@ -1403,6 +1403,66 @@ async function uploadLocalDataToFirestore(){
   status.textContent="保存エラー ["+(error.code||"unknown")+"]："+(error.message||"詳細不明");
   alert("クラウド保存に失敗しました。端末内データは変更していません。画面のエラー表示を確認してください。");
  }finally{button.disabled=false}
+}
+
+async function syncPcAsSource(){
+ const user=firebaseAuth.currentUser;
+ const status=document.getElementById("firebaseCloudStatus");
+ const button=document.getElementById("pcAuthoritativeSyncBtn");
+ if(!user){alert("先にGoogleログインしてください。");return}
+ if(!Array.isArray(questions)){alert("PCの問題データを読み込めません。処理を中止しました。");return}
+ const localQuestions=questions.filter(q=>q&&q.id).map(q=>JSON.parse(JSON.stringify(q)));
+ const localIds=new Set(localQuestions.map(q=>String(q.id)));
+ if(localIds.size!==localQuestions.length){alert("PC内に同じIDの問題があります。安全のため同期を中止しました。");return}
+ button.disabled=true;
+ cloudSyncReady=false;
+ try{
+  if(status)status.textContent="クラウドの問題を確認しています…";
+  await firestore.enableNetwork();
+  const base=cloudRootRef(user);
+  const snap=await base.collection("questions").get({source:"server"});
+  const cloudOnly=snap.docs.filter(d=>!localIds.has(String(d.id))&&!d.data()._deleted);
+  const message="このPCの問題 "+localQuestions.length+" 問を正としてクラウドを完全一致させます。\n\n"+
+   "クラウドにしかない問題："+cloudOnly.length+" 問\n"+
+   "クラウド側だけの問題はバックアップ領域に保存したうえで削除扱いにします。\n"+
+   "他の端末は次回同期時にこのPCと同じ問題一覧になります。\n\n実行しますか？";
+  if(!confirm(message)){cloudSyncReady=true;return}
+  const operations=[];
+  localQuestions.forEach(item=>{
+   const id=String(item.id);
+   operations.push({ref:base.collection("questions").doc(id),data:{...item,_deleted:false,_syncUpdatedAt:Date.now()}});
+  });
+  const archivedAt=Date.now();
+  cloudOnly.forEach(doc=>{
+   const id=String(doc.id),oldData={...doc.data(),id};
+   operations.push({ref:base.collection("questionSyncArchive").doc(archivedAt+"_"+id),data:{item:oldData,archivedAt,archivedBy:user.uid,reason:"pc-authoritative-sync"}});
+   operations.push({ref:base.collection("questions").doc(id),data:{id,_deleted:true,_deletedAt:archivedAt,_deletedBy:user.uid,_syncUpdatedAt:archivedAt}});
+  });
+  let completed=0;
+  for(let offset=0;offset<operations.length;offset+=400){
+   const batch=firestore.batch();
+   operations.slice(offset,offset+400).forEach(op=>batch.set(op.ref,op.data,{merge:true}));
+   await batch.commit();
+   completed+=Math.min(400,operations.length-offset);
+   if(status)status.textContent="PC基準で同期中… "+completed+" / "+operations.length;
+  }
+  const queue=syncQueueEnsure();
+  queue.questions={upsert:[],deleted:[]};
+  saveSyncQueue(queue);
+  cloudRemoteData.questions=new Map();
+  localQuestions.forEach(item=>cloudRemoteData.questions.set(String(item.id),{...item,_deleted:false}));
+  syncBaseline.questions=syncItemMap(questions);
+  if(status)status.textContent="PC基準の完全同期が完了しました。問題 "+localQuestions.length+" 問";
+  alert("PCを正として問題データを完全同期しました。\nPC："+localQuestions.length+"問\nクラウドのみの問題："+cloudOnly.length+"問（バックアップ保存済み）\n\nモバイルはアプリを開いたまま数秒待つか、再読み込みしてください。");
+ }catch(error){
+  console.error("PC authoritative sync failed:",error);
+  if(status)status.textContent="PC基準同期エラー ["+(error.code||"unknown")+"]："+(error.message||error);
+  alert("同期に失敗しました。PCのデータは変更していません。\n"+(error.message||error));
+ }finally{
+  cloudSyncReady=true;
+  button.disabled=false;
+  refreshDeltaSyncButton();
+ }
 }
 
 async function downloadCloudDataToDevice(){
