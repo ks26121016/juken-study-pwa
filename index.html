@@ -98,6 +98,20 @@
 @media(max-width:600px){#homeSubjectCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#homeSubjectCards .card{padding:10px}}
 @media(min-width:520px) and (max-width:700px){#homeSubjectCards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
+/* Quiz session filter: clear, responsive selection chips */
+.quiz-session-field{margin-top:14px}
+.quiz-session-heading{align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.quiz-session-heading>label{font-size:14px;font-weight:750;color:#40546b}
+.quiz-session-actions{display:flex;gap:6px;flex-wrap:wrap}
+.quiz-session-actions .btn{min-height:32px;padding:5px 10px;font-size:12px}
+.quiz-session-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:7px;padding:10px;background:#f5f8fb;border:1px solid var(--line);border-radius:12px}
+.quiz-session-option{display:flex!important;align-items:center;justify-content:flex-start;gap:7px;min-width:0;min-height:40px;padding:7px 10px;border:1px solid #d5dee8;border-radius:9px;background:#fff;color:#334b63!important;font-size:13px!important;font-weight:650!important;cursor:pointer}
+.quiz-session-option:has(input:checked){background:#eaf2fb;border-color:#6b9bc7;color:var(--navy)!important}
+.quiz-session-option input{width:17px;height:17px;margin:0;flex:0 0 auto;accent-color:var(--blue)}
+.quiz-session-option span{overflow-wrap:anywhere;line-height:1.3}
+#quizSessionHint{margin-top:8px;line-height:1.45}
+@media(max-width:430px){.quiz-session-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px}.quiz-session-option{min-height:38px;padding:6px 7px;font-size:12px!important;gap:5px}.quiz-session-option input{width:16px;height:16px}.quiz-session-actions .btn{min-height:30px;padding:4px 8px}}
+
 </style>
 </head>
 <body>
@@ -129,7 +143,7 @@
 <div id="quizSetup" class="card" style="margin-top:14px">
 <div class="field"><label>科目</label><select id="quizSubject" onchange="renderQuizSessionFilters(true)"><option>すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></div>
 <div class="field"><label>学年</label><select id="quizGrade" onchange="renderQuizSessionFilters(true)"><option value="all">すべての学年</option><option value="小4">小4</option><option value="小5">小5</option><option value="小6">小6</option></select></div>
-<div class="field"><label>回（複数選択可）</label><div class="row" style="margin-bottom:6px"><button type="button" class="btn ghost small" onclick="setQuizSessions(true)">すべて選択</button><button type="button" class="btn ghost small" onclick="setQuizSessions(false)">すべて解除</button></div><div id="quizSessions" class="row" style="gap:8px"></div><div class="muted small" id="quizSessionHint">選択した回の問題を出題します。</div></div>
+<div class="field quiz-session-field"><div class="between quiz-session-heading"><label>回（複数選択可）</label><div class="quiz-session-actions"><button type="button" class="btn ghost small" onclick="setQuizSessions(true)">すべて選択</button><button type="button" class="btn ghost small" onclick="setQuizSessions(false)">すべて解除</button></div></div><div id="quizSessions" class="quiz-session-grid"></div><div class="muted small" id="quizSessionHint">科目・学年を選ぶと、該当する回だけ表示します。</div></div>
 <div class="field"><label for="quizTopic">単元</label><select id="quizTopic"><option value="all">すべての単元</option></select><div class="muted small">選択した科目・学年・回に登録されている単元だけ表示します。</div></div>
 <div class="field"><label>出題範囲</label><select id="quizScope"><option value="all">すべての問題</option><option value="due">今日が復習期限の問題</option><option value="review">間違えた問題のみ</option></select></div>
 <div class="field"><label>出題数</label><select id="quizCount"><option value="5">5問</option><option value="10" selected>10問</option><option value="20">20問</option><option value="all">全問</option></select></div>
@@ -916,16 +930,17 @@ function getQuestionSession(q){
 function getQuestionTopic(q){if(q.topic)return q.topic;const p=String(q.unit||'').split(/[・／|]/).map(x=>x.trim()).filter(Boolean);return p.length>=3?p.slice(2).join('・'):p.length===1?p[0]:'';}
 function renderQuizSessionFilters(reset=false){
  const gradeEl=document.getElementById('quizGrade');if(!gradeEl)return;
- const currentGrade=gradeEl.value||'all';
+ const currentGrade=gradeEl.value||'all',subject=document.getElementById('quizSubject').value;
  const grades=['小4','小5','小6'];
  gradeEl.innerHTML='<option value="all">すべての学年</option>'+grades.map(g=>'<option value="'+g+'">'+g+'</option>').join('');
  gradeEl.value=grades.includes(currentGrade)?currentGrade:'all';
  const grade=gradeEl.value;
- const sessions=[...new Set(questions.filter(q=>grade==='all'||getQuestionGrade(q)===grade).map(getQuestionSession).filter(Boolean))].sort((a,b)=>Number(a.match(/\d+/)?.[0]||0)-Number(b.match(/\d+/)?.[0]||0));
+ const matching=questions.filter(q=>(subject==='すべて'||q.subject===subject)&&(grade==='all'||getQuestionGrade(q)===grade));
+ const sessions=[...new Set(matching.map(getQuestionSession).filter(Boolean))].sort((a,b)=>Number(a.match(/\\d+/)?.[0]||0)-Number(b.match(/\\d+/)?.[0]||0)||a.localeCompare(b,'ja'));
  const box=document.getElementById('quizSessions');
  const previous=new Set([...box.querySelectorAll('input:checked')].map(x=>x.value));
- box.innerHTML=sessions.map(v=>'<label style="display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#fff"><input type="checkbox" class="quiz-session-check" value="'+esc(v)+'" onchange="renderQuizTopicFilter()" '+(reset||previous.size===0||previous.has(v)?'checked':'')+'>'+esc(v)+'</label>').join('');
- document.getElementById('quizSessionHint').textContent=sessions.length?'チェックした回を出題します。すべて選択中なら回による絞り込みはしません。':'この学年には回が登録されていません。';
+ box.innerHTML=sessions.map(v=>'<label class="quiz-session-option"><input type="checkbox" class="quiz-session-check" value="'+esc(v)+'" onchange="renderQuizTopicFilter()" '+(reset||previous.size===0||previous.has(v)?'checked':'')+'><span>'+esc(v)+'</span></label>').join('');
+ document.getElementById('quizSessionHint').textContent=sessions.length?'対象：'+(subject==='すべて'?'全科目':subject)+'・'+(grade==='all'?'全学年':grade)+' ／ チェックした回を出題します。':'選択した科目・学年に登録された回はありません。';
  renderQuizTopicFilter();
 }
 function renderQuizTopicFilter(){
