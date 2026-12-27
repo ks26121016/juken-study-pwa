@@ -463,6 +463,7 @@ async function syncQuestionDifferencesBothWays(){
   const deletedIds=[...new Set(queue.questions.deleted.map(String))];
   const local=new Map(questions.filter(q=>q&&q.id).map(q=>[String(q.id),q]));
   let pushed=0,pulled=0,deletedLocal=0,deletedRemote=0,updated=0,conflicts=0;
+  const conflictIds=new Set();
   const now=Date.now();
 
   // Local deletions become cloud tombstones before any download can restore them.
@@ -522,6 +523,7 @@ async function syncQuestionDifferencesBothWays(){
     }
    }else{
     conflicts++;
+    conflictIds.add(id);
    }
   }
 
@@ -535,7 +537,7 @@ async function syncQuestionDifferencesBothWays(){
   localStorage.setItem(KEY,JSON.stringify(questions));
   syncBaseline.questions=syncItemMap(questions);
   const latest=loadSyncQueue();
-  latest.questions.upsert=latest.questions.upsert.filter(id=>questions.some(q=>String(q.id)===String(id)));
+  latest.questions.upsert=latest.questions.upsert.filter(id=>conflictIds.has(String(id)));
   latest.questions.deleted=latest.questions.deleted.filter(id=>!remote.has(String(id))||!remote.get(String(id))._deleted);
   saveSyncQueue(latest);
   renderQuestions();renderHome();renderStats();
