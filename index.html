@@ -1206,7 +1206,8 @@ function startReviewFromLastSession(){
  document.getElementById('quizSetup').classList.remove('hide');
  document.getElementById('quizArea').classList.add('hide');
  document.getElementById('quizResult').classList.add('hide');
- document.getElementById('quizSubject').value=lastQuizConditions.subject;\n syncQuizSubjectButtons();
+ document.getElementById('quizSubject').value=lastQuizConditions.subject;
+ syncQuizSubjectButtons();
  document.getElementById('quizGrade').value=lastQuizConditions.grade;
  document.getElementById('quizScope').value='review';
  renderQuizSessionFilters(true);
