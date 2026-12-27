@@ -342,8 +342,7 @@ firebaseAuth.onAuthStateChanged(user => {
     logout.classList.remove("hide");
     document.getElementById("firebaseQuestionDiffSyncBtn").classList.remove("hide");
     document.getElementById("pcAuthoritativeSyncBtn").classList.remove("hide");
-    startRealtimeCloudSync(user);
-    refreshFamilyPanel().catch(console.error);
+    refreshFamilyPanel().then(()=>startRealtimeCloudSync(user)).catch(error=>{console.error(error);startRealtimeCloudSync(user)});
   } else {
     status.textContent="未ログイン";
     email.textContent="";
@@ -609,8 +608,35 @@ async function refreshFamilyPanel(){
  const user=firebaseAuth.currentUser, state=document.getElementById("familyShareState"),create=document.getElementById("createFamilyBtn"),invite=document.getElementById("issueFamilyInviteBtn"),join=document.getElementById("joinFamilyBtn");
  if(!user){if(state)state.textContent="未ログイン";[create,invite,join].forEach(b=>{if(b)b.disabled=true});return}
  [create,join].forEach(b=>{if(b)b.disabled=false});
- const fid=currentFamilyId();
- if(fid){try{const member=await firestore.collection("families").doc(fid).collection("members").doc(user.uid).get({source:"server"});if(!member.exists){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;setFamilyMessage("保存されている家族情報を確認できません。招待コードで再参加してください。",true);return}if(state)state.textContent="共有中";if(invite)invite.disabled=false;create.disabled=true;setFamilyMessage("家族データを共有中です。問題・学習履歴の同期は「同期する」から実行できます。");}catch(e){if(e&&e.code==="permission-denied"){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;create.disabled=false;setFamilyMessage("このGoogleアカウントは保存中の家族に参加していません。招待コードで参加してください。",true);return}if(state)state.textContent="確認エラー";setFamilyMessage("家族情報を確認できません ["+(e.code||"error")+"]："+e.message,true)}}else{if(state)state.textContent="未設定";if(invite)invite.disabled=true;setFamilyMessage("家族を作成するか、招待コードを入力して参加してください。")}
+ let fid=currentFamilyId();
+ // This per-user index lets another browser/PWA on the same Google account
+ // recover the family ID without consuming another one-time invitation.
+ if(!fid){
+  try{
+   const index=await firestore.collection("users").doc(user.uid).collection("meta").doc("familyMembership").get({source:"server"});
+   const indexedFamilyId=index.exists?String(index.data().familyId||""):"";
+   if(indexedFamilyId){
+    const member=await firestore.collection("families").doc(indexedFamilyId).collection("members").doc(user.uid).get({source:"server"});
+    if(member.exists){fid=indexedFamilyId;localStorage.setItem("jukenStudy.familyId",fid);}
+   }
+  }catch(e){console.warn("Family membership recovery unavailable:",e);}
+ }
+ if(fid){
+  try{
+   const member=await firestore.collection("families").doc(fid).collection("members").doc(user.uid).get({source:"server"});
+   if(!member.exists){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;create.disabled=false;setFamilyMessage("保存されている家族情報を確認できません。管理者端末で共有状態を確認してください。",true);return}
+   // Publish the verified membership for this user's other browser/PWA contexts.
+   await firestore.collection("users").doc(user.uid).collection("meta").doc("familyMembership").set({familyId:fid,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+   if(state)state.textContent="共有中";if(invite)invite.disabled=false;if(create)create.disabled=true;
+   setFamilyMessage("家族データを共有中です。問題・学習履歴の同期は「同期する」から実行できます。");
+  }catch(e){
+   if(e&&e.code==="permission-denied"){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;if(create)create.disabled=false;setFamilyMessage("このGoogleアカウントの家族参加状態を確認できません。管理者端末で共有状態を確認してください。",true);return}
+   if(state)state.textContent="確認エラー";setFamilyMessage("家族情報を確認できません ["+(e.code||"error")+"]："+e.message,true);
+  }
+ }else{
+  if(state)state.textContent="未設定";if(invite)invite.disabled=true;
+  setFamilyMessage("家族を作成するか、招待コードを入力して参加してください。");
+ }
 }
 async function copyPersonalDataIntoFamily(user,familyId){
  const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
