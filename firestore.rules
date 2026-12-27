@@ -30,6 +30,7 @@ service cloud.firestore {
              request.resource.data.inviteCode is string &&
              get(/databases/$(database)/documents/familyInvites/$(request.resource.data.inviteCode)).data.familyId == familyId &&
              get(/databases/$(database)/documents/familyInvites/$(request.resource.data.inviteCode)).data.claimedBy == null &&
+             getAfter(/databases/$(database)/documents/familyInvites/$(request.resource.data.inviteCode)).data.claimedBy == request.auth.uid &&
              get(/databases/$(database)/documents/familyInvites/$(request.resource.data.inviteCode)).data.expiresAt > request.time)
           );
         allow update, delete: if signedIn() &&
