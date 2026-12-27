@@ -112,6 +112,18 @@
 #quizSessionHint{margin-top:8px;line-height:1.45}
 @media(max-width:430px){.quiz-session-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px}.quiz-session-option{min-height:38px;padding:6px 7px;font-size:12px!important;gap:5px}.quiz-session-option input{width:16px;height:16px}.quiz-session-actions .btn{min-height:30px;padding:4px 8px}}
 
+
+/* Learning-record dashboard */
+#stats .stats-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}
+#stats .stats-kpis .card{min-width:0;}
+#stats .stats-breakdown-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;}
+#stats .stats-breakdown{margin-top:8px;}
+#stats .stats-breakdown-row{padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;}
+#stats .stats-breakdown-row:last-child{border-bottom:0;}
+#stats .stats-breakdown-row .between{align-items:flex-start;gap:8px;}
+#stats .stats-breakdown-row .between>span{min-width:0;overflow-wrap:anywhere;}
+#stats .stats-breakdown-row .progress{height:7px;margin-top:6px;}
+@media(max-width:600px){#stats .stats-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px;}#stats .stats-kpis .card{padding:12px 10px;}#stats .stats-breakdown-grid{grid-template-columns:1fr;gap:18px;}}
 </style>
 </head>
 <body>
@@ -275,9 +287,10 @@
 </section>
 <section id="stats" class="panel">
 <h1 style="font-size:22px;margin:0">学習記録</h1><div class="muted">期間を選んで学習成果の推移を確認できます。</div>
-<div class="card" style="margin-top:14px"><div class="field"><label>集計期間</label><select id="statsPeriod" onchange="renderStats()"><option value="7">直近7日</option><option value="30" selected>直近30日</option><option value="90">直近90日</option><option value="all">全期間</option><option value="custom">日付を指定</option></select></div><div id="customStatsDates" class="row hide"><div class="field"><label>開始日</label><input type="date" id="statsStart" onchange="renderStats()"></div><div class="field"><label>終了日</label><input type="date" id="statsEnd" onchange="renderStats()"></div></div></div>
-<div class="grid" style="margin-top:14px"><div class="card"><div class="muted">解答数</div><div class="stat" id="attempts">0</div></div><div class="card"><div class="muted">正答率</div><div class="stat" id="accuracy">—</div></div></div>
-<div class="section-title">科目別の状況</div><div class="card" id="subjectStats"></div>
+<div class="card" style="margin-top:14px"><div class="field"><label>集計期間</label><select id="statsPeriod" onchange="renderStats()"><option value="7" selected>直近7日</option><option value="30">直近30日</option><option value="90">直近90日</option><option value="all">全期間</option><option value="custom">日付を指定</option></select></div><div id="customStatsDates" class="row hide"><div class="field"><label>開始日</label><input type="date" id="statsStart" onchange="renderStats()"></div><div class="field"><label>終了日</label><input type="date" id="statsEnd" onchange="renderStats()"></div></div></div>
+<div class="grid stats-kpis" style="margin-top:14px"><div class="card"><div class="muted">解答数</div><div class="stat" id="attempts">0</div></div><div class="card"><div class="muted">正答率</div><div class="stat" id="accuracy">—</div></div></div>
+<div class="section-title">科目・単元別の回答内訳</div><div class="card"><div class="stats-breakdown-grid"><div><strong>科目別の回答数</strong><div id="subjectBreakdown" class="stats-breakdown"></div></div><div><strong>単元別の回答数</strong><div id="topicBreakdown" class="stats-breakdown"></div></div></div></div>
+<div class="section-title">科目別の正答率</div><div class="card" id="subjectStats"></div>
 <div class="section-title">日別正答率の推移</div><div class="card"><div class="muted small">理科・社会の正答率（%）</div><div id="accuracyChart"></div></div>
 <div class="section-title">日別解答数の推移</div><div class="card"><div class="muted small">回答数（問）</div><div id="countChart"></div></div>
 <div class="section-title">学習履歴（日付・時刻）</div><div class="card" id="recentStats"><div class="empty">まだ学習記録がありません。</div></div>
@@ -1201,11 +1214,11 @@ let selectedChoice='',selectedChoices=[];function showQuestion(){let q=quizItems
 function checkWordAnswer(){let typed=document.getElementById('wordResponse').value.trim(),q=quizItems[quizIndex];if(answeredCurrent)return;if(!typed){alert('答えを入力してください。');return}let ok=typed.replace(/\s+/g,'')===String(q.answer).trim().replace(/\s+/g,'');markAnswer(ok)}
 function checkChoiceAnswer(){if(answeredCurrent)return;let q=quizItems[quizIndex],type=q.questionType||'word';if(type==='multi_choice'&&!selectedChoices.length)return;if(type==='choice'&&!selectedChoice)return;let correct=q.answer.split('|').map(x=>x.trim()),ok=type==='multi_choice'?selectedChoices.length===correct.length&&selectedChoices.every(x=>correct.includes(x)):selectedChoice===q.answer;markAnswer(ok)}
 function revealAnswer(){document.getElementById('revealBtn').classList.add('hide');document.getElementById('feedbackPanel').classList.remove('hide')}
-let answeredCurrent=false;function markAnswer(correct){if(answeredCurrent)return;answeredCurrent=true;let q=questions.find(x=>x.id===quizItems[quizIndex].id);if(q){q.attempts=(q.attempts||0)+1;const answeredAt=Date.now();q.reviewLastAt=answeredAt;if(correct){q.correct=(q.correct||0)+1;q.wrong=Math.max(0,(q.wrong||0)-1);q.reviewStreak=(Number(q.reviewStreak)||0)+1;const intervals=[3,7,14,30],days=intervals[Math.min(q.reviewStreak-1,intervals.length-1)];q.reviewIntervalDays=days;const due=new Date(answeredAt);due.setDate(due.getDate()+days);q.reviewDueAt=due.getTime();quizCorrect++}else{q.wrong=(q.wrong||0)+1;q.reviewStreak=0;q.reviewIntervalDays=1;const due=new Date(answeredAt);due.setDate(due.getDate()+1);q.reviewDueAt=due.getTime()}q.updatedAt=answeredAt;logs.unshift({id:uid(),questionId:q.id,subject:q.subject,correct,date:new Date(answeredAt).toISOString(),createdAt:answeredAt})}document.getElementById('wordResponse').disabled=true;document.querySelectorAll('#choiceOptions input').forEach(el=>el.disabled=true);document.querySelectorAll('#wordAnswerArea button,#choiceAnswerArea button').forEach(el=>el.disabled=true);document.getElementById('feedbackResult').textContent=correct?'正解！':'不正解';document.getElementById('feedbackResult').className=correct?'success':'error';document.getElementById('feedbackPanel').classList.remove('hide');document.getElementById('nextQuestionBtn').classList.remove('hide');persist()}function nextQuestion(){quizIndex++;if(quizIndex<quizItems.length){showQuestion()}else{showResult()}}
+let answeredCurrent=false;function markAnswer(correct){if(answeredCurrent)return;answeredCurrent=true;let q=questions.find(x=>x.id===quizItems[quizIndex].id);if(q){q.attempts=(q.attempts||0)+1;const answeredAt=Date.now();q.reviewLastAt=answeredAt;if(correct){q.correct=(q.correct||0)+1;q.wrong=Math.max(0,(q.wrong||0)-1);q.reviewStreak=(Number(q.reviewStreak)||0)+1;const intervals=[3,7,14,30],days=intervals[Math.min(q.reviewStreak-1,intervals.length-1)];q.reviewIntervalDays=days;const due=new Date(answeredAt);due.setDate(due.getDate()+days);q.reviewDueAt=due.getTime();quizCorrect++}else{q.wrong=(q.wrong||0)+1;q.reviewStreak=0;q.reviewIntervalDays=1;const due=new Date(answeredAt);due.setDate(due.getDate()+1);q.reviewDueAt=due.getTime()}q.updatedAt=answeredAt;logs.unshift({id:uid(),questionId:q.id,subject:q.subject,grade:q.grade||'',session:q.session||'',topic:q.topic||q.unit||'',unit:q.unit||q.topic||'',correct,date:new Date(answeredAt).toISOString(),createdAt:answeredAt})}document.getElementById('wordResponse').disabled=true;document.querySelectorAll('#choiceOptions input').forEach(el=>el.disabled=true);document.querySelectorAll('#wordAnswerArea button,#choiceAnswerArea button').forEach(el=>el.disabled=true);document.getElementById('feedbackResult').textContent=correct?'正解！':'不正解';document.getElementById('feedbackResult').className=correct?'success':'error';document.getElementById('feedbackPanel').classList.remove('hide');document.getElementById('nextQuestionBtn').classList.remove('hide');persist()}function nextQuestion(){quizIndex++;if(quizIndex<quizItems.length){showQuestion()}else{showResult()}}
 function finishQuizEarly(){const attempted=quizIndex+(answeredCurrent?1:0);if(!confirm('ここで演習を終了しますか？\n回答済みの問題の学習記録は保存されています。未回答の問題は採点されません。'))return;showResult(true,attempted)}
 function showResult(early=false,attempted=quizItems.length){document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.remove('hide');const total=early?attempted:quizItems.length;document.getElementById('resultScore').textContent=`${quizCorrect} / ${total}`;const rate=total?Math.round(quizCorrect/total*100):0;document.getElementById('resultText').textContent=early?`途中終了：${total} / ${quizItems.length}問に回答。正答率 ${rate}%。未回答の問題は採点・記録されていません。`:`正答率 ${rate}%。間違えた問題は復習メニューから解き直せます。`}
 function renderStats(){
- const period=document.getElementById('statsPeriod')?.value||'30',custom=document.getElementById('customStatsDates');
+ const period=document.getElementById('statsPeriod')?.value||'7',custom=document.getElementById('customStatsDates');
  if(custom)custom.classList.toggle('hide',period!=='custom');
  let from=null,to=null,now=new Date();now.setHours(0,0,0,0);
  if(period!=='all'&&period!=='custom'){from=new Date(now);from.setDate(from.getDate()-Number(period)+1);to=new Date(now);to.setHours(23,59,59,999)}
@@ -1214,6 +1227,14 @@ function renderStats(){
  const total=filtered.length,correct=filtered.filter(x=>x.correct).length;
  document.getElementById('attempts').textContent=total;
  document.getElementById('accuracy').textContent=total?Math.round(correct/total*100)+'%':'—';
+ const subjectGroups=['理科','社会','国語','算数','その他'].map(subject=>({name:subject,count:filtered.filter(x=>x.subject===subject).length})).filter(x=>x.count>0);
+ const subjectMax=Math.max(1,...subjectGroups.map(x=>x.count));
+ document.getElementById('subjectBreakdown').innerHTML=subjectGroups.length?subjectGroups.map(x=>'<div class="stats-breakdown-row"><div class="between"><span>'+esc(x.name)+'</span><strong>'+x.count+'問</strong></div><div class="progress"><span style="width:'+(x.count/subjectMax*100)+'%"></span></div></div>').join(''):'<div class="empty">この期間の回答はありません。</div>';
+ const topicMap=new Map();
+ filtered.forEach(x=>{const q=questions.find(item=>String(item.id)===String(x.questionId));const subject=x.subject||q?.subject||'その他';const unit=x.unit||x.topic||q?.unit||q?.topic||'単元未設定';const key=subject+'|||'+unit;topicMap.set(key,(topicMap.get(key)||0)+1)});
+ const topicGroups=Array.from(topicMap,([key,count])=>{const p=key.split('|||');return {subject:p[0],name:p.slice(1).join('|||'),count}}).sort((a,b)=>b.count-a.count);
+ const topicMax=Math.max(1,...topicGroups.map(x=>x.count));
+ document.getElementById('topicBreakdown').innerHTML=topicGroups.length?topicGroups.slice(0,12).map(x=>'<div class="stats-breakdown-row"><div class="between"><span><span class="muted small">'+esc(x.subject)+'</span><br>'+esc(x.name)+'</span><strong>'+x.count+'問</strong></div><div class="progress"><span style="width:'+(x.count/topicMax*100)+'%"></span></div></div>').join('')+(topicGroups.length>12?'<div class="muted small" style="margin-top:7px">ほか '+(topicGroups.length-12)+' 単元</div>':''):'<div class="empty">この期間の回答はありません。</div>';
  const by=['理科','社会','国語','算数','その他'].map(s=>{const a=filtered.filter(x=>x.subject===s),n=a.filter(x=>x.correct).length;return '<div class="list-item"><div class="between"><strong>'+s+'</strong><strong>'+(a.length?Math.round(n/a.length*100)+'%':'—')+'</strong></div><div class="progress"><span style="width:'+(a.length?n/a.length*100:0)+'%"></span></div><div class="muted small">'+a.length+'回解答・'+n+'問正解</div></div>'}).join('');
  document.getElementById('subjectStats').innerHTML=by;
  const days=[];if(from&&to){let d=new Date(from);while(d<=to&&days.length<366){days.push(new Date(d));d.setDate(d.getDate()+1)}}else if(from){let d=new Date(from);for(let i=0;i<90;i++){days.push(new Date(d));d.setDate(d.getDate()+1)}}else{const min=filtered.length?new Date(Math.min(...filtered.map(x=>new Date(x.date||0).getTime()))):now;min.setHours(0,0,0,0);let d=new Date(min);while(d<=now&&days.length<366){days.push(new Date(d));d.setDate(d.getDate()+1)}}
