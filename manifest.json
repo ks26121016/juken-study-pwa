@@ -1,13 +1,30 @@
 {
-  "name": "理社スタディ - 中学受験暗記アプリ",
-  "short_name": "理社スタディ",
-  "description": "中学受験の理科・社会を登録・出題・復習する学習アプリ",
+  "name": "なんでもスタディ",
+  "short_name": "なんでもスタディ",
+  "description": "中学受験の知識を登録・演習・復習できる学習アプリ",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f3f6fa",
   "theme_color": "#173b67",
   "icons": [
-    {"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }
