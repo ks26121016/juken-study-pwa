@@ -72,8 +72,9 @@
 <section id="firebaseAuthPanel" class="card" style="margin:12px 16px 0;padding:12px 16px">
 <div class="between" style="align-items:center;gap:10px">
 <div style="min-width:0"><strong>クラウド同期</strong><div id="firebaseAuthStatus" class="muted small">Firebaseに接続しています…</div><div id="firebaseUserEmail" class="small" style="overflow-wrap:anywhere"></div><div id="firebaseCloudStatus" class="small muted" role="status" aria-live="polite"></div><div id="firebaseDiagnosticStatus" class="small" role="status" style="display:none;margin-top:8px;padding:10px;border:2px solid #b42318;border-radius:8px;background:#fff4f2;color:#8a1c13;white-space:pre-wrap;font-weight:600"></div></div>
-<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseQuestionDiffSyncBtn" class="btn secondary hide" type="button">問題・画像の差分を双方向同期</button></div>
+<div class="row" style="flex-shrink:0;flex-wrap:wrap;justify-content:flex-end"><button id="firebaseSignInBtn" class="btn secondary" type="button">Googleでログイン</button><button id="firebaseSignOutBtn" class="btn ghost hide" type="button">ログアウト</button><button id="firebaseQuestionDiffSyncBtn" class="btn secondary hide" type="button">問題・画像の差分を双方向同期</button><button id="firebaseConflictReviewBtn" class="btn secondary hide" type="button">競合を確認・解消</button></div>
 </div>
+<div id="firebaseConflictPanel" class="hide" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)"><strong>競合した問題</strong><div id="firebaseConflictStatus" class="muted small" style="margin:6px 0">未確認</div><div id="firebaseConflictList"></div></div>
 </section>
 
 <nav class="tabs" aria-label="メインメニュー">
@@ -565,6 +566,55 @@ async function syncQuestionDifferencesBothWays(){
  }finally{button.disabled=false}
 }
 document.getElementById("firebaseQuestionDiffSyncBtn").addEventListener("click",syncQuestionDifferencesBothWays);
+ document.getElementById("firebaseConflictReviewBtn").classList.remove("hide");
+
+async function reviewQuestionConflicts(){
+ const user=firebaseAuth.currentUser,status=document.getElementById("firebaseConflictStatus"),panel=document.getElementById("firebaseConflictPanel"),list=document.getElementById("firebaseConflictList"),button=document.getElementById("firebaseConflictReviewBtn");
+ if(!user){if(status)status.textContent="Googleログインが必要です。";return}
+ panel.classList.remove("hide");button.disabled=true;status.textContent="競合データを確認しています…";list.innerHTML="";
+ try{
+  const ref=firestore.collection("users").doc(user.uid).collection("questions");
+  const queue=loadSyncQueue(),ids=new Set(queue.questions.upsert.map(String));
+  const snap=await ref.get({source:"server"});
+  const remote=new Map(snap.docs.map(d=>[String(d.id),{...d.data(),id:String(d.id)}]));
+  const local=new Map(questions.filter(q=>q&&q.id).map(q=>[String(q.id),q]));
+  const conflicts=[];
+  for(const id of ids){
+   const l=local.get(id),c=remote.get(id);
+   if(!l||!c||c._deleted||cloudSame(l,c))continue;
+   const lt=Number(l.updatedAt||l._syncUpdatedAt||0),rt=Number(c.updatedAt||c._syncUpdatedAt||0);
+   if(!(lt>0&&rt>0&&lt!==rt))conflicts.push({id,local:l,cloud:c});
+  }
+  if(!conflicts.length){status.textContent="現在、解消が必要な競合はありません。";list.innerHTML='<div class="muted small">競合はありません。</div>';return}
+  status.textContent=conflicts.length+"問の競合があります。内容を比較して採用する方を選んでください。";
+  list.innerHTML=conflicts.map(x=>'<div class="card" style="margin-top:10px;padding:12px"><div class="muted small">ID：'+esc(x.id)+'</div><div style="margin-top:8px"><strong>この端末</strong><div class="small">問題：'+esc(x.local.question||"")+'<br>正解：'+esc(x.local.answer||"")+'</div></div><div style="margin-top:8px"><strong>クラウド</strong><div class="small">問題：'+esc(x.cloud.question||"")+'<br>正解：'+esc(x.cloud.answer||"")+'</div></div><div class="row" style="margin-top:10px"><button class="btn small" onclick="resolveQuestionConflict(\''+esc(x.id)+'\',\'local\')">この端末の内容を採用</button><button class="btn secondary small" onclick="resolveQuestionConflict(\''+esc(x.id)+'\',\'cloud\')">クラウドの内容を採用</button></div></div>').join("");
+ }catch(error){status.textContent="競合確認エラー："+(error.message||error)}
+ finally{button.disabled=false}
+}
+async function resolveQuestionConflict(id,choice){
+ const user=firebaseAuth.currentUser,status=document.getElementById("firebaseConflictStatus");
+ if(!user||!confirm((choice==="local"?"この端末":"クラウド")+"の内容で競合を解消します。選ばなかった側の内容は採用されません。続けますか？"))return;
+ try{
+  const ref=firestore.collection("users").doc(user.uid).collection("questions").doc(String(id));
+  const snap=await ref.get({source:"server"});if(!snap.exists)throw Error("クラウド側の問題が見つかりません。");
+  const local=questions.find(q=>String(q.id)===String(id));if(!local)throw Error("この端末に問題が見つかりません。");
+  if(choice==="local"){
+   const chosen={...local,updatedAt:Date.now()};
+   await ref.set({...JSON.parse(JSON.stringify(chosen)),_syncUpdatedAt:chosen.updatedAt});
+   questions=questions.map(q=>String(q.id)===String(id)?chosen:q);
+  }else{
+   const chosen={...snap.data(),id:String(id)};if(chosen._deleted)throw Error("この問題はクラウドで削除済みです。通常の競合解消では復元できません。");
+   questions=questions.map(q=>String(q.id)===String(id)?chosen:q);
+  }
+  localStorage.setItem(KEY,JSON.stringify(questions));
+  syncBaseline.questions=syncItemMap(questions);
+  const queue=loadSyncQueue();queue.questions.upsert=queue.questions.upsert.filter(x=>String(x)!==String(id));saveSyncQueue(queue);
+  renderQuestions();renderHome();renderStats();
+  status.textContent="競合を解消しました。";await reviewQuestionConflicts();
+ }catch(error){status.textContent="解消できませんでした："+(error.message||error)}
+}
+document.getElementById("firebaseConflictReviewBtn").addEventListener("click",reviewQuestionConflicts);
+
 
 
 function refreshDeltaSyncButton(){
