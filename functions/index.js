@@ -68,10 +68,16 @@ exports.recordCorrectAnswer = onCall({ region: REGION }, async (request) => {
     const eventSnap = await transaction.get(eventRef);
     const stateSnap = await transaction.get(stateRef);
     if (eventSnap.exists) {
-      return { counted: false, reason: "already-counted-today", dayKey };
+      return { counted: false, ticketGranted: false, reason: "already-counted-today", dayKey };
     }
 
-    const currentCount = Number(stateSnap.data()?.uniqueCorrectCount || 0);
+    const state = stateSnap.data() || {};
+    const sameDay = state.dailyDayKey === dayKey;
+    const dailyCount = sameDay ? Number(state.dailyUniqueCorrectCount || 0) : 0;
+    const nextDailyCount = dailyCount + 1;
+    const previousTickets = Number(state.tickets || 0);
+    const ticketGranted = nextDailyCount % 5 === 0;
+
     transaction.create(eventRef, {
       questionId,
       dayKey,
@@ -79,10 +85,19 @@ exports.recordCorrectAnswer = onCall({ region: REGION }, async (request) => {
       createdAt: FieldValue.serverTimestamp()
     });
     transaction.set(stateRef, {
+      dailyDayKey: dayKey,
+      dailyUniqueCorrectCount: nextDailyCount,
       uniqueCorrectCount: FieldValue.increment(1),
+      tickets: previousTickets + (ticketGranted ? 1 : 0),
       updatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
 
-    return { counted: true, dayKey, uniqueCorrectCount: currentCount + 1 };
+    return {
+      counted: true,
+      ticketGranted,
+      dayKey,
+      dailyUniqueCorrectCount: nextDailyCount,
+      tickets: previousTickets + (ticketGranted ? 1 : 0)
+    };
   });
 });
