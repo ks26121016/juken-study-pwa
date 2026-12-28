@@ -2,11 +2,13 @@
   "name": "nandemo-gacha-functions",
   "private": true,
   "main": "index.js",
-  "engines": { "node": "20" },
+  "engines": {
+    "node": "20"
+  },
   "scripts": {
     "serve": "firebase emulators:start --only functions,firestore",
     "deploy": "firebase deploy --only functions",
-    "lint": "node --check index.js"
+    "lint": "node --check index.js && node check-page.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.2",
