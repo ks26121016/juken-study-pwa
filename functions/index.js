@@ -33,17 +33,17 @@ function validId(value) {
 function integer(value, min, max) {
   return Number.isSafeInteger(value) && value >= min && value <= max;
 }
-async function requireFamilyMember(request, familyId) {
+function familyMemberContext(request, familyId) {
   if (!request.auth) fail("unauthenticated", "ログインしてください。");
   if (typeof familyId !== "string" || !/^[A-Za-z0-9_-]{10,80}$/.test(familyId)) {
     fail("invalid-argument", "家族IDが正しくありません。");
   }
-  const memberRef = db.doc(`families/${familyId}/members/${request.auth.uid}`);
-  const memberSnap = await memberRef.get();
+  return { uid: request.auth.uid, memberRef: db.doc(`families/${familyId}/members/${request.auth.uid}`) };
+}
+function assertFamilyMember(memberSnap) {
   if (!memberSnap.exists || !["owner", "member"].includes(memberSnap.get("role"))) {
     fail("permission-denied", "この家族のガチャを利用する権限がありません。");
   }
-  return { uid: request.auth.uid, memberRef };
 }
 function stateRef(familyId) {
   return db.doc(`families/${familyId}/gachaState/${STATE_ID}`);
@@ -70,13 +70,14 @@ function chooseCharacter(rarity) {
 exports.gachaDraw = onCall({ region: REGION, maxInstances: 10 }, async request => {
   const familyId = request.data?.familyId;
   const requestId = request.data?.requestId;
-  const { uid } = await requireFamilyMember(request, familyId);
+  const { uid, memberRef } = familyMemberContext(request, familyId);
   if (!validId(requestId)) fail("invalid-argument", "抽選IDが正しくありません。");
 
   const state = stateRef(familyId);
   const event = eventRef(familyId, requestId);
   return db.runTransaction(async tx => {
-    const [eventSnap, stateSnap] = await Promise.all([tx.get(event), tx.get(state)]);
+    const [memberSnap, eventSnap, stateSnap] = await Promise.all([tx.get(memberRef), tx.get(event), tx.get(state)]);
+    assertFamilyMember(memberSnap);
     if (eventSnap.exists) return eventSnap.get("result");
     const current = stateSnap.exists ? stateSnap.data() : emptyState();
     const tickets = Number.isSafeInteger(current.tickets) ? current.tickets : 0;
@@ -111,7 +112,7 @@ exports.gachaDraw = onCall({ region: REGION, maxInstances: 10 }, async request =
 exports.gachaAdjust = onCall({ region: REGION, maxInstances: 5 }, async request => {
   const familyId = request.data?.familyId;
   const requestId = request.data?.requestId;
-  const { uid } = await requireFamilyMember(request, familyId);
+  const { uid, memberRef } = familyMemberContext(request, familyId);
   if (!validId(requestId)) fail("invalid-argument", "操作IDが正しくありません。");
   const kind = request.data?.kind;
   const delta = request.data?.delta;
@@ -124,7 +125,8 @@ exports.gachaAdjust = onCall({ region: REGION, maxInstances: 5 }, async request 
   const state = stateRef(familyId);
   const event = eventRef(familyId, requestId);
   return db.runTransaction(async tx => {
-    const [eventSnap, stateSnap] = await Promise.all([tx.get(event), tx.get(state)]);
+    const [memberSnap, eventSnap, stateSnap] = await Promise.all([tx.get(memberRef), tx.get(event), tx.get(state)]);
+    assertFamilyMember(memberSnap);
     if (eventSnap.exists) return eventSnap.get("result");
     const current = stateSnap.exists ? stateSnap.data() : emptyState();
     const field = kind;
