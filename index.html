@@ -234,6 +234,12 @@
  .question-filter-pair select{padding:8px 7px;font-size:13px}
  .question-filter-grid .filter-status{grid-column:auto}
 }
+
+@media(max-width:600px){
+ #editor .editor-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:7px}
+ #editor .editor-actions .btn{min-width:0;min-height:44px;padding:8px 6px;font-size:13px}
+ #editor .editor-actions .btn:first-child{grid-column:1/-1}
+}
 </style>
 </head>
 <body>
@@ -298,7 +304,7 @@
 <div class="field" id="optionsField"><label>選択肢（選択問題の場合・1行に1つ）</label><textarea id="fOptions" placeholder="選択肢を1行に1つずつ入力"></textarea></div>
 <div class="field"><label>正解</label><textarea id="fAnswer" placeholder="例：電解質"></textarea></div>
 <div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
-<div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
+<div class="row editor-actions"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="startEditorQuestionTest()">この問題を演習</button><button class="btn ghost" onclick="closeEditor()">キャンセル</button></div>
 </div>
 <div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><div class="question-filter-pair"><label>回答形式<select id="filterQuestionType" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="word">単語・記述</option><option value="choice">選択問題</option><option value="multi_choice">複数選択</option></select></label><label>学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
 <div class="question-bulk-delete card">
@@ -1365,8 +1371,25 @@ function startReviewFromLastSession(){
  renderQuizTopicFilter();document.getElementById('quizTopic').value=lastQuizConditions.topic||'all';
 }
 let singleQuestionReturnPosition=null;
-function startSingleQuestionTest(id){const q=questions.find(x=>String(x.id)===String(id));if(!q)return;const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===String(id));singleQuestionReturnPosition={id:String(id),scrollY:window.scrollY,rowTop:row?row.getBoundingClientRect().top:null};questionPreviewMode=true;quizItems=[q];quizIndex=0;quizCorrect=0;document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showTab('quiz');showQuestion();}
-function returnFromSingleQuestionTest(){const saved=singleQuestionReturnPosition;questionPreviewMode=false;document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');showTab('manage');if(saved){requestAnimationFrame(()=>{const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===saved.id);if(row&&saved.rowTop!==null){const delta=row.getBoundingClientRect().top-saved.rowTop;window.scrollBy(0,delta);}else{window.scrollTo(0,saved.scrollY);}singleQuestionReturnPosition=null;});}}
+function startEditorQuestionTest(){const id=document.getElementById('editId').value;if(id)startSingleQuestionTest(id,'editor');}
+function startSingleQuestionTest(id,origin='list'){
+ const q=questions.find(x=>String(x.id)===String(id));if(!q)return;
+ const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===String(id));
+ singleQuestionReturnPosition={id:String(id),origin,scrollY:window.scrollY,rowTop:row?row.getBoundingClientRect().top:null};
+ questionPreviewMode=true;quizItems=[q];quizIndex=0;quizCorrect=0;
+ document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');
+ showTab('quiz');showQuestion();
+}
+function returnFromSingleQuestionTest(){
+ const saved=singleQuestionReturnPosition;questionPreviewMode=false;
+ document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');showTab('manage');
+ if(saved){requestAnimationFrame(()=>{const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===saved.id);
+  if(saved.origin==='editor'){editQuestion(saved.id);}
+  else if(row&&saved.rowTop!==null){const delta=row.getBoundingClientRect().top-saved.rowTop;window.scrollBy(0,delta);editQuestion(saved.id);}
+  else{window.scrollTo(0,saved.scrollY);editQuestion(saved.id);}
+  singleQuestionReturnPosition=null;
+ });}
+}
 function beginQuiz(){
  questionPreviewMode=false;
  const grade=document.getElementById('quizGrade').value,topic=document.getElementById('quizTopic').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;
@@ -1385,7 +1408,7 @@ function revealAnswer(){document.getElementById('revealBtn').classList.add('hide
 let answeredCurrent=false;function markAnswer(correct){if(answeredCurrent)return;answeredCurrent=true;if(questionPreviewMode){if(correct)quizCorrect++;document.getElementById('wordResponse').disabled=true;document.querySelectorAll('#choiceOptions input').forEach(el=>el.disabled=true);document.querySelectorAll('#wordAnswerArea button,#choiceAnswerArea button').forEach(el=>el.disabled=true);document.getElementById('feedbackResult').textContent=correct?'正解！':'不正解';document.getElementById('feedbackResult').className=correct?'success':'error';document.getElementById('feedbackPanel').classList.remove('hide');document.getElementById('nextQuestionBtn').textContent='テスト結果を見る';document.getElementById('nextQuestionBtn').classList.remove('hide');return;}let q=questions.find(x=>x.id===quizItems[quizIndex].id);if(q){q.attempts=(q.attempts||0)+1;const answeredAt=Date.now();q.reviewLastAt=answeredAt;if(correct){q.correct=(q.correct||0)+1;q.wrong=Math.max(0,(q.wrong||0)-1);q.reviewStreak=(Number(q.reviewStreak)||0)+1;const intervals=[3,7,14,30],days=intervals[Math.min(q.reviewStreak-1,intervals.length-1)];q.reviewIntervalDays=days;const due=new Date(answeredAt);due.setDate(due.getDate()+days);q.reviewDueAt=due.getTime();quizCorrect++}else{q.wrong=(q.wrong||0)+1;q.reviewStreak=0;q.reviewIntervalDays=1;const due=new Date(answeredAt);due.setDate(due.getDate()+1);q.reviewDueAt=due.getTime()}q.updatedAt=answeredAt;logs.unshift({id:uid(),questionId:q.id,subject:q.subject,grade:q.grade||'',session:q.session||'',topic:q.topic||q.unit||'',unit:q.unit||q.topic||'',correct,date:new Date(answeredAt).toISOString(),createdAt:answeredAt})}document.getElementById('wordResponse').disabled=true;document.querySelectorAll('#choiceOptions input').forEach(el=>el.disabled=true);document.querySelectorAll('#wordAnswerArea button,#choiceAnswerArea button').forEach(el=>el.disabled=true);document.getElementById('feedbackResult').textContent=correct?'正解！':'不正解';document.getElementById('feedbackResult').className=correct?'success':'error';document.getElementById('feedbackPanel').classList.remove('hide');document.getElementById('nextQuestionBtn').classList.remove('hide');persist()}function nextQuestion(){if(questionPreviewMode){showResult();return}quizIndex++;if(quizIndex<quizItems.length){showQuestion()}else{showResult()}}
 function finishQuizEarly(){const attempted=quizIndex+(answeredCurrent?1:0);const confirmText=questionPreviewMode?'個別テストを終了しますか？この結果は学習記録に保存されません。':'ここで演習を終了しますか？\n回答済みの問題の学習記録は保存されています。未回答の問題は採点されません。';if(!confirm(confirmText))return;showResult(true,attempted)}
 function showResult(early=false,attempted=quizItems.length){document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.remove('hide');const total=early?attempted:quizItems.length;document.getElementById('resultScore').textContent=`${quizCorrect} / ${total}`;const rate=total?Math.round(quizCorrect/total*100):0;document.getElementById('resultText').textContent=early?`途中終了：${total} / ${quizItems.length}問に回答。正答率 ${rate}%。未回答の問題は採点・記録されていません。`:`正答率 ${rate}%。間違えた問題は復習メニューから解き直せます。`}
- if(questionPreviewMode){document.getElementById('resultText').textContent='個別演習の結果です。このテストは学習記録・正答率・解答回数に保存されていません。';document.querySelector('#quizResult button[onclick="startReviewFromLastSession()"]')?.classList.add('hide');const back=document.querySelector('#quizResult button[onclick="returnToQuizSetup()"]');back.textContent='問題管理に戻る';back.onclick=returnFromSingleQuestionTest;}else{document.querySelector('#quizResult button[onclick="startReviewFromLastSession()"]')?.classList.remove('hide');const back=document.querySelector('#quizResult button[onclick="returnToQuizSetup()"]');back.textContent='出題条件を再選択';back.onclick=returnToQuizSetup;}
+ if(questionPreviewMode){returnFromSingleQuestionTest();return;}else{document.querySelector('#quizResult button[onclick="startReviewFromLastSession()"]')?.classList.remove('hide');const back=document.querySelector('#quizResult button[onclick="returnToQuizSetup()"]');back.textContent='出題条件を再選択';back.onclick=returnToQuizSetup;}
 function renderStats(){
  const period=document.getElementById('statsPeriod')?.value||'7',custom=document.getElementById('customStatsDates');
  if(custom)custom.classList.toggle('hide',period!=='custom');
