@@ -101,3 +101,105 @@ exports.recordCorrectAnswer = onCall({ region: REGION }, async (request) => {
     };
   });
 });
+
+
+// Original character roster for the family gacha.
+// Rates: N 70%, R 25%, SR 4%, SSR 1%.
+// Duplicate cards are converted to rarity-based collection points.
+const GACHA_CARDS = [
+  { id: "mame-maru", name: "まめまる", rarity: "N", title: "はじまりのタネ", emoji: "🌱", description: "小さな一歩を応援する、芽吹きの精霊。" },
+  { id: "pika-piyo", name: "ぴかぴよ", rarity: "N", title: "ひらめきのヒヨコ", emoji: "🐥", description: "ひらめくたびに頭のランプが光る。" },
+  { id: "kumo-n", name: "くもすけ", rarity: "N", title: "ふわふわ雲使い", emoji: "☁️", description: "つまずいた心をふわっと軽くする。" },
+  { id: "tsubu", name: "つぶりん", rarity: "N", title: "まんまる探検家", emoji: "🐢", description: "あせらず一歩ずつ進む努力家。" },
+  { id: "mori-kko", name: "モリッコ", rarity: "N", title: "森のきき耳", emoji: "🍄", description: "小さな発見を見逃さない森の住人。" },
+  { id: "hoshi-ne", name: "ほしね", rarity: "N", title: "星くず拾い", emoji: "⭐", description: "夜空から知恵のかけらを集めている。" },
+  { id: "ao-penguin", name: "アオペン", rarity: "R", title: "氷の記録係", emoji: "🐧", description: "覚えたことを氷のノートに記録する。" },
+  { id: "ruru", name: "ルルリス", rarity: "R", title: "風読みのリス", emoji: "🐿️", description: "風向きから次の冒険を予想する。" },
+  { id: "denki-neko", name: "デンキーニャ", rarity: "R", title: "電光の発明家", emoji: "🐈", description: "しっぽの電気で不思議な道具を発明。" },
+  { id: "sango", name: "サンゴロウ", rarity: "R", title: "深海の案内人", emoji: "🪸", description: "海の底に眠る秘密を知っている。" },
+  { id: "luna-dragon", name: "ルナドラ", rarity: "SR", title: "月光の守護竜", emoji: "🐉", description: "努力を重ねる人の道を月明かりで照らす。" },
+  { id: "solaris", name: "ソラリス", rarity: "SSR", title: "太陽の創世鳥", emoji: "🪽", description: "新しい可能性を世界に生み出す伝説の鳥。" }
+];
+const RARITY_POINTS = { N: 5, R: 15, SR: 50, SSR: 200 };
+const RARITY_WEIGHT = { N: 70, R: 25, SR: 4, SSR: 1 };
+
+function chooseGachaCard(forceRare) {
+  const pool = forceRare
+    ? GACHA_CARDS.filter((card) => card.rarity === "SR" || card.rarity === "SSR")
+    : GACHA_CARDS;
+  const total = pool.reduce((sum, card) => sum + RARITY_WEIGHT[card.rarity] / GACHA_CARDS.filter((x) => x.rarity === card.rarity).length, 0);
+  let roll = Math.random() * total;
+  for (const card of pool) {
+    roll -= RARITY_WEIGHT[card.rarity] / GACHA_CARDS.filter((x) => x.rarity === card.rarity).length;
+    if (roll < 0) return card;
+  }
+  return pool[pool.length - 1];
+}
+
+exports.drawGacha = onCall({ region: REGION }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
+  const uid = request.auth.uid;
+  const familyId = request.data?.familyId ? String(request.data.familyId) : "";
+  if (!familyId) throw new HttpsError("failed-precondition", "家族共有を設定してください。");
+
+  const memberRef = db.collection("families").doc(familyId).collection("members").doc(uid);
+  const member = await memberRef.get();
+  if (!member.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
+
+  const rootRef = db.collection("families").doc(familyId);
+  const stateRef = rootRef.collection("gacha").doc("state");
+  const drawRef = rootRef.collection("gacha").doc("history").collection("items").doc();
+  const card = chooseGachaCard(false);
+
+  return db.runTransaction(async (transaction) => {
+    const stateSnap = await transaction.get(stateRef);
+    const state = stateSnap.data() || {};
+    const tickets = Number(state.tickets || 0);
+    if (tickets < 1) throw new HttpsError("failed-precondition", "ガチャチケットがありません。");
+
+    const pity = Number(state.pityCount || 0);
+    const guaranteed = pity >= 49;
+    const resultCard = guaranteed ? chooseGachaCard(true) : card;
+    const collectionRef = rootRef.collection("gacha").doc("collection").collection("cards").doc(resultCard.id);
+    const collectionSnap = await transaction.get(collectionRef);
+    const existingCount = Number(collectionSnap.data()?.count || 0);
+    const duplicate = collectionSnap.exists;
+    const pointsEarned = duplicate ? RARITY_POINTS[resultCard.rarity] : 0;
+    const nextPity = resultCard.rarity === "SR" || resultCard.rarity === "SSR" ? 0 : pity + 1;
+
+    transaction.set(stateRef, {
+      tickets: tickets - 1,
+      pityCount: nextPity,
+      collectionPoints: FieldValue.increment(pointsEarned),
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.set(collectionRef, {
+      cardId: resultCard.id,
+      name: resultCard.name,
+      rarity: resultCard.rarity,
+      count: existingCount + 1,
+      firstObtainedAt: collectionSnap.data()?.firstObtainedAt || FieldValue.serverTimestamp(),
+      lastObtainedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.create(drawRef, {
+      cardId: resultCard.id,
+      name: resultCard.name,
+      rarity: resultCard.rarity,
+      emoji: resultCard.emoji,
+      duplicate,
+      pointsEarned,
+      guaranteed,
+      drawnBy: uid,
+      createdAt: FieldValue.serverTimestamp()
+    });
+
+    return {
+      card: resultCard,
+      duplicate,
+      pointsEarned,
+      tickets: tickets - 1,
+      pityCount: nextPity,
+      collectionPoints: Number(state.collectionPoints || 0) + pointsEarned
+    };
+  });
+});
