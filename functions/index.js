@@ -1,0 +1,271 @@
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { createHash } = require("node:crypto");
+
+initializeApp();
+const db = getFirestore();
+const REGION = "asia-northeast1";
+
+function japanDayKey(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+
+function isCorrectAnswer(question, submittedAnswer) {
+  const type = question.questionType || "word";
+  const expected = String(question.answer ?? "");
+  if (type === "choice") return String(submittedAnswer ?? "") === expected;
+  if (type === "multi_choice") {
+    if (!Array.isArray(submittedAnswer)) return false;
+    const expectedItems = expected.split("|").map((value) => value.trim()).filter(Boolean).sort();
+    const actualItems = submittedAnswer.map((value) => String(value).trim()).filter(Boolean).sort();
+    return expectedItems.length === actualItems.length &&
+      expectedItems.every((value, index) => value === actualItems[index]);
+  }
+  const normalize = (value) => String(value ?? "").trim().replace(/\s+/g, "");
+  return normalize(submittedAnswer) === normalize(expected);
+}
+
+exports.recordCorrectAnswer = onCall({ region: REGION }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
+
+  const uid = request.auth.uid;
+  const questionId = String(request.data?.questionId ?? "");
+  const familyId = request.data?.familyId ? String(request.data.familyId) : "";
+  const submittedAnswer = request.data?.submittedAnswer;
+
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(questionId)) {
+    throw new HttpsError("invalid-argument", "問題IDが不正です。");
+  }
+
+  if (!familyId) throw new HttpsError("failed-precondition", "家族共有を設定するとガチャの正解カウントを利用できます。");
+  const memberRef = db.collection("families").doc(familyId).collection("members").doc(uid);
+  const member = await memberRef.get();
+  if (!member.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
+  const rootRef = db.collection("families").doc(familyId);
+
+  const questionSnap = await rootRef.collection("questions").doc(questionId).get();
+  if (!questionSnap.exists || questionSnap.data()?._deleted === true) {
+    throw new HttpsError("not-found", "採点対象の問題がクラウドに見つかりません。問題を同期してから再度お試しください。");
+  }
+  if (!isCorrectAnswer(questionSnap.data(), submittedAnswer)) {
+    return { counted: false, reason: "incorrect" };
+  }
+
+  const dayKey = japanDayKey();
+  const eventKey = createHash("sha256").update(dayKey + ":" + questionId).digest("hex");
+  const eventRef = rootRef.collection("gacha").doc("events").collection("items").doc(eventKey);
+  const stateRef = rootRef.collection("gacha").doc("state");
+
+  return db.runTransaction(async (transaction) => {
+    const eventSnap = await transaction.get(eventRef);
+    const stateSnap = await transaction.get(stateRef);
+    if (eventSnap.exists) {
+      return { counted: false, ticketGranted: false, reason: "already-counted-today", dayKey };
+    }
+
+    const state = stateSnap.data() || {};
+    const sameDay = state.dailyDayKey === dayKey;
+    const dailyCount = sameDay ? Number(state.dailyUniqueCorrectCount || 0) : 0;
+    const nextDailyCount = dailyCount + 1;
+    const previousTickets = Number(state.tickets || 0);
+    const ticketGranted = nextDailyCount % 5 === 0;
+
+    transaction.create(eventRef, {
+      questionId,
+      dayKey,
+      countedBy: uid,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    transaction.set(stateRef, {
+      dailyDayKey: dayKey,
+      dailyUniqueCorrectCount: nextDailyCount,
+      uniqueCorrectCount: FieldValue.increment(1),
+      tickets: previousTickets + (ticketGranted ? 1 : 0),
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+
+    return {
+      counted: true,
+      ticketGranted,
+      dayKey,
+      dailyUniqueCorrectCount: nextDailyCount,
+      tickets: previousTickets + (ticketGranted ? 1 : 0)
+    };
+  });
+});
+
+
+// Original character roster for the family gacha.
+// Rates: N 70%, R 25%, SR 4%, SSR 1%.
+// Duplicate cards are converted to rarity-based collection points.
+const GACHA_CARDS = [
+  { id: "mame-maru", name: "まめまる", rarity: "N", title: "はじまりのタネ", emoji: "🌱", description: "小さな一歩を応援する、芽吹きの精霊。" },
+  { id: "pika-piyo", name: "ぴかぴよ", rarity: "N", title: "ひらめきのヒヨコ", emoji: "🐥", description: "ひらめくたびに頭のランプが光る。" },
+  { id: "kumo-n", name: "くもすけ", rarity: "N", title: "ふわふわ雲使い", emoji: "☁️", description: "つまずいた心をふわっと軽くする。" },
+  { id: "tsubu", name: "つぶりん", rarity: "N", title: "まんまる探検家", emoji: "🐢", description: "あせらず一歩ずつ進む努力家。" },
+  { id: "mori-kko", name: "モリッコ", rarity: "N", title: "森のきき耳", emoji: "🍄", description: "小さな発見を見逃さない森の住人。" },
+  { id: "hoshi-ne", name: "ほしね", rarity: "N", title: "星くず拾い", emoji: "⭐", description: "夜空から知恵のかけらを集めている。" },
+  { id: "ao-penguin", name: "アオペン", rarity: "R", title: "氷の記録係", emoji: "🐧", description: "覚えたことを氷のノートに記録する。" },
+  { id: "ruru", name: "ルルリス", rarity: "R", title: "風読みのリス", emoji: "🐿️", description: "風向きから次の冒険を予想する。" },
+  { id: "denki-neko", name: "デンキーニャ", rarity: "R", title: "電光の発明家", emoji: "🐈", description: "しっぽの電気で不思議な道具を発明。" },
+  { id: "sango", name: "サンゴロウ", rarity: "R", title: "深海の案内人", emoji: "🪸", description: "海の底に眠る秘密を知っている。" },
+  { id: "luna-dragon", name: "ルナドラ", rarity: "SR", title: "月光の守護竜", emoji: "🐉", description: "努力を重ねる人の道を月明かりで照らす。" },
+  { id: "solaris", name: "ソラリス", rarity: "SSR", title: "太陽の創世鳥", emoji: "🪽", description: "新しい可能性を世界に生み出す伝説の鳥。" }
+];
+const RARITY_POINTS = { N: 5, R: 15, SR: 50, SSR: 200 };
+const RARITY_WEIGHT = { N: 70, R: 25, SR: 4, SSR: 1 };
+
+function chooseGachaCard(forceRare) {
+  const pool = forceRare
+    ? GACHA_CARDS.filter((card) => card.rarity === "SR" || card.rarity === "SSR")
+    : GACHA_CARDS;
+  const total = pool.reduce((sum, card) => sum + RARITY_WEIGHT[card.rarity] / GACHA_CARDS.filter((x) => x.rarity === card.rarity).length, 0);
+  let roll = Math.random() * total;
+  for (const card of pool) {
+    roll -= RARITY_WEIGHT[card.rarity] / GACHA_CARDS.filter((x) => x.rarity === card.rarity).length;
+    if (roll < 0) return card;
+  }
+  return pool[pool.length - 1];
+}
+
+
+/**
+ * Parent-only manual collection point adjustment.
+ * Every adjustment is appended to an immutable audit log in the family gacha namespace.
+ */
+exports.adjustCollectionPoints = onCall({ region: REGION }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
+  const uid = request.auth.uid;
+  const familyId = request.data?.familyId ? String(request.data.familyId) : "";
+  const delta = Number(request.data?.delta);
+  const reason = String(request.data?.reason ?? "").trim();
+  const memo = String(request.data?.memo ?? "").trim().slice(0, 200);
+  if (!familyId) throw new HttpsError("invalid-argument", "家族IDが必要です。");
+  if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 100000) {
+    throw new HttpsError("invalid-argument", "ポイントは1〜100,000の整数で指定してください。");
+  }
+  if (!reason || reason.length > 60) {
+    throw new HttpsError("invalid-argument", "調整理由を1〜60文字で入力してください。");
+  }
+
+  const rootRef = db.collection("families").doc(familyId);
+  const memberRef = rootRef.collection("members").doc(uid);
+  const memberSnap = await memberRef.get();
+  if (!memberSnap.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
+  const role = String(memberSnap.data()?.role || "");
+  if (!["owner", "member", "parent", "guardian"].includes(role)) {
+    throw new HttpsError("permission-denied", "ポイント調整は保護者アカウントのみ実行できます。");
+  }
+
+  const stateRef = rootRef.collection("gacha").doc("state");
+  const logRef = rootRef.collection("gacha").doc("pointHistory").collection("items").doc();
+  return db.runTransaction(async (transaction) => {
+    const stateSnap = await transaction.get(stateRef);
+    const historyQuery = rootRef.collection("gacha").doc("pointHistory").collection("items")
+      .orderBy("createdAt", "desc").limit(100);
+    const historySnap = await transaction.get(historyQuery);
+    const state = stateSnap.data() || {};
+    const before = Number(state.collectionPoints || 0);
+    const after = before + delta;
+    if (after < 0) throw new HttpsError("failed-precondition", "ポイント残高が不足しています。");
+    if (!Number.isSafeInteger(after)) throw new HttpsError("failed-precondition", "ポイント残高が上限を超えます。");
+
+    transaction.set(stateRef, {
+      collectionPoints: after,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    // Keep only the latest 100 manual adjustments. At 100 existing entries,
+    // remove the oldest one in the same transaction as the new adjustment.
+    if (historySnap.size >= 100) {
+      transaction.delete(historySnap.docs[historySnap.docs.length - 1].ref);
+    }
+    transaction.create(logRef, {
+      type: "manual-adjustment",
+      delta,
+      before,
+      after,
+      reason,
+      memo,
+      actorUid: uid,
+      actorRole: role,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    return { before, after, delta, logId: logRef.id };
+  });
+});
+
+exports.drawGacha = onCall({ region: REGION }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
+  const uid = request.auth.uid;
+  const familyId = request.data?.familyId ? String(request.data.familyId) : "";
+  if (!familyId) throw new HttpsError("failed-precondition", "家族共有を設定してください。");
+
+  const memberRef = db.collection("families").doc(familyId).collection("members").doc(uid);
+  const member = await memberRef.get();
+  if (!member.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
+
+  const rootRef = db.collection("families").doc(familyId);
+  const stateRef = rootRef.collection("gacha").doc("state");
+  const drawRef = rootRef.collection("gacha").doc("history").collection("items").doc();
+  const card = chooseGachaCard(false);
+
+  return db.runTransaction(async (transaction) => {
+    const stateSnap = await transaction.get(stateRef);
+    const state = stateSnap.data() || {};
+    const tickets = Number(state.tickets || 0);
+    if (tickets < 1) throw new HttpsError("failed-precondition", "ガチャチケットがありません。");
+
+    const pity = Number(state.pityCount || 0);
+    const guaranteed = pity >= 49;
+    const resultCard = guaranteed ? chooseGachaCard(true) : card;
+    const collectionRef = rootRef.collection("gacha").doc("collection").collection("cards").doc(resultCard.id);
+    const collectionSnap = await transaction.get(collectionRef);
+    const existingCount = Number(collectionSnap.data()?.count || 0);
+    const duplicate = collectionSnap.exists;
+    const pointsEarned = duplicate ? RARITY_POINTS[resultCard.rarity] : 0;
+    const nextPity = resultCard.rarity === "SR" || resultCard.rarity === "SSR" ? 0 : pity + 1;
+
+    transaction.set(stateRef, {
+      tickets: tickets - 1,
+      pityCount: nextPity,
+      collectionPoints: FieldValue.increment(pointsEarned),
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.set(collectionRef, {
+      cardId: resultCard.id,
+      name: resultCard.name,
+      rarity: resultCard.rarity,
+      count: existingCount + 1,
+      firstObtainedAt: collectionSnap.data()?.firstObtainedAt || FieldValue.serverTimestamp(),
+      lastObtainedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.create(drawRef, {
+      cardId: resultCard.id,
+      name: resultCard.name,
+      rarity: resultCard.rarity,
+      emoji: resultCard.emoji,
+      duplicate,
+      pointsEarned,
+      guaranteed,
+      drawnBy: uid,
+      createdAt: FieldValue.serverTimestamp()
+    });
+
+    return {
+      card: resultCard,
+      duplicate,
+      pointsEarned,
+      tickets: tickets - 1,
+      pityCount: nextPity,
+      collectionPoints: Number(state.collectionPoints || 0) + pointsEarned
+    };
+  });
+});

@@ -7,7 +7,6 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
     }
 
-    // Existing private, per-account storage remains available.
     match /users/{userId}/{document=**} {
       allow read, write: if signedIn() && request.auth.uid == userId;
     }
@@ -42,9 +41,19 @@ service cloud.firestore {
         allow read, write: if isFamilyMember(familyId) &&
           collectionName in ['questions', 'logs', 'meta'];
       }
+
+      // Gacha and reward documents are member-readable; only trusted
+      // Cloud Functions (Admin SDK) may create or change them.
+      match /gacha/{document=**} {
+        allow read: if isFamilyMember(familyId);
+        allow write: if false;
+      }
+      match /rewards/{document=**} {
+        allow read: if isFamilyMember(familyId);
+        allow write: if false;
+      }
     }
 
-    // A signed-in user can look up an invitation by its exact random code.
     match /familyInvites/{code} {
       allow read: if signedIn();
       allow create: if signedIn() &&
