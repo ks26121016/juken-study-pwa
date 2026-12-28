@@ -136,6 +136,64 @@ function chooseGachaCard(forceRare) {
   return pool[pool.length - 1];
 }
 
+
+/**
+ * Parent-only manual collection point adjustment.
+ * Every adjustment is appended to an immutable audit log in the family gacha namespace.
+ */
+exports.adjustCollectionPoints = onCall({ region: REGION }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
+  const uid = request.auth.uid;
+  const familyId = request.data?.familyId ? String(request.data.familyId) : "";
+  const delta = Number(request.data?.delta);
+  const reason = String(request.data?.reason ?? "").trim();
+  const memo = String(request.data?.memo ?? "").trim().slice(0, 200);
+  if (!familyId) throw new HttpsError("invalid-argument", "家族IDが必要です。");
+  if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 100000) {
+    throw new HttpsError("invalid-argument", "ポイントは1〜100,000の整数で指定してください。");
+  }
+  if (!reason || reason.length > 60) {
+    throw new HttpsError("invalid-argument", "調整理由を1〜60文字で入力してください。");
+  }
+
+  const rootRef = db.collection("families").doc(familyId);
+  const memberRef = rootRef.collection("members").doc(uid);
+  const memberSnap = await memberRef.get();
+  if (!memberSnap.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
+  const role = String(memberSnap.data()?.role || "");
+  if (!["owner", "parent", "guardian"].includes(role)) {
+    throw new HttpsError("permission-denied", "ポイント調整は保護者アカウントのみ実行できます。");
+  }
+
+  const stateRef = rootRef.collection("gacha").doc("state");
+  const logRef = rootRef.collection("gacha").doc("pointHistory").collection("items").doc();
+  return db.runTransaction(async (transaction) => {
+    const stateSnap = await transaction.get(stateRef);
+    const state = stateSnap.data() || {};
+    const before = Number(state.collectionPoints || 0);
+    const after = before + delta;
+    if (after < 0) throw new HttpsError("failed-precondition", "ポイント残高が不足しています。");
+    if (!Number.isSafeInteger(after)) throw new HttpsError("failed-precondition", "ポイント残高が上限を超えます。");
+
+    transaction.set(stateRef, {
+      collectionPoints: after,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.create(logRef, {
+      type: "manual-adjustment",
+      delta,
+      before,
+      after,
+      reason,
+      memo,
+      actorUid: uid,
+      actorRole: role,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    return { before, after, delta, logId: logRef.id };
+  });
+});
+
 exports.drawGacha = onCall({ region: REGION }, async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
   const uid = request.auth.uid;
