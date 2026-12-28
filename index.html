@@ -1377,12 +1377,21 @@ function startSingleQuestionTest(id,origin='list'){
  const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===String(id));
  singleQuestionReturnPosition={id:String(id),origin,scrollY:window.scrollY,rowTop:row?row.getBoundingClientRect().top:null};
  questionPreviewMode=true;quizItems=[q];quizIndex=0;quizCorrect=0;
+ // Hide the fixed mobile editor while the quiz is open so it cannot cover navigation.
+ if(origin==='editor')document.getElementById('editor')?.classList.add('hide');
  document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');
  showTab('quiz');showQuestion();
 }
 function returnFromSingleQuestionTest(){
  const saved=singleQuestionReturnPosition;questionPreviewMode=false;
- document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');showTab('manage');
+ document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');
+ // Move the editor home before renderQuestions replaces the question-list DOM.
+ if(saved?.origin==='editor'){
+  const editor=document.getElementById('editor'),home=document.getElementById('editorHome');
+  if(editor&&home&&editor.parentElement!==home.parentElement)home.parentElement.insertBefore(editor,home.nextSibling);
+  editor?.classList.add('hide');
+ }
+ showTab('manage');
  if(saved){requestAnimationFrame(()=>{const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===saved.id);
   if(saved.origin==='editor'){editQuestion(saved.id);}
   else if(row&&saved.rowTop!==null){const delta=row.getBoundingClientRect().top-saved.rowTop;window.scrollBy(0,delta);editQuestion(saved.id);}
