@@ -245,7 +245,7 @@
 .gacha-stat strong{display:block;font-size:18px}
 .gacha-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 .gacha-card{border:1px solid var(--line);border-radius:14px;padding:10px 7px;text-align:center;background:#fff;min-width:0}
-.gacha-card .gacha-avatar{font-size:38px;line-height:1.35;min-height:54px}
+.gacha-card .gacha-avatar{font-size:38px;line-height:1.35;min-height:54px}.gacha-card .gacha-avatar img{display:block;width:100%;max-width:150px;aspect-ratio:1.14;object-fit:cover;border-radius:10px;margin:0 auto}
 .gacha-card .gacha-name{font-weight:800;font-size:13px;overflow-wrap:anywhere}
 .gacha-card .gacha-title{font-size:10px;color:var(--muted);line-height:1.35;min-height:28px;margin-top:2px}
 .gacha-card .gacha-count{font-size:11px;font-weight:750;margin-top:6px;color:#40546b}
@@ -253,11 +253,11 @@
 .gacha-rarity.N{background:#eef1f5;color:#586474}.gacha-rarity.R{background:#e7f1ff;color:#2863a4}.gacha-rarity.SR{background:#f2e8ff;color:#7542ad}.gacha-rarity.SSR{background:#fff0c8;color:#946000}
 .gacha-card.SR{border-color:#cbb0eb;background:#fcf9ff}.gacha-card.SSR{border-color:#e5c46b;background:#fffaf0;box-shadow:0 2px 10px #d6a83a20}
 .gacha-result{border:2px solid #d6b45e;background:#fffaf0;border-radius:16px;padding:15px;text-align:center;margin-top:12px}
-.gacha-result .gacha-avatar{font-size:66px;line-height:1.3}
+.gacha-result .gacha-avatar{font-size:66px;line-height:1.3}.gacha-result .gacha-avatar img{display:block;width:min(100%,260px);aspect-ratio:1.14;object-fit:cover;border-radius:14px;margin:0 auto}
 .gacha-result .gacha-name{font-size:21px;font-weight:850}
 .gacha-history-row{display:flex;align-items:center;gap:9px;padding:8px 0;border-bottom:1px solid var(--line)}
 .gacha-history-row:last-child{border-bottom:0}
-.gacha-history-avatar{font-size:25px;width:36px;text-align:center}
+.gacha-history-avatar{font-size:25px;width:48px;flex:0 0 48px;text-align:center}.gacha-history-avatar img{display:block;width:44px;height:40px;object-fit:cover;border-radius:7px}
 @media(max-width:600px){.gacha-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.gacha-card{padding:9px 6px}.gacha-card .gacha-avatar{font-size:34px}.gacha-controls{gap:6px}.gacha-stat{padding:8px 6px}.gacha-stat strong{font-size:16px}.gacha-hero{padding:14px}.gacha-hero .gacha-ticket{font-size:29px}}
 
 
@@ -2058,19 +2058,22 @@ async function refreshApp(){
 
 // Original family gacha UI. All draw decisions and ticket deductions are server-side.
 const gachaCatalog = [
- {id:"mame-maru",name:"まめまる",rarity:"N",title:"はじまりのタネ",emoji:"🌱",description:"小さな一歩を応援する、芽吹きの精霊。"},
- {id:"pika-piyo",name:"ぴかぴよ",rarity:"N",title:"ひらめきのヒヨコ",emoji:"🐥",description:"ひらめくたびに頭のランプが光る。"},
- {id:"kumo-n",name:"くもすけ",rarity:"N",title:"ふわふわ雲使い",emoji:"☁️",description:"つまずいた心をふわっと軽くする。"},
- {id:"tsubu",name:"つぶりん",rarity:"N",title:"まんまる探検家",emoji:"🐢",description:"あせらず一歩ずつ進む努力家。"},
- {id:"mori-kko",name:"モリッコ",rarity:"N",title:"森のきき耳",emoji:"🍄",description:"小さな発見を見逃さない森の住人。"},
- {id:"hoshi-ne",name:"ほしね",rarity:"N",title:"星くず拾い",emoji:"⭐",description:"夜空から知恵のかけらを集めている。"},
- {id:"ao-penguin",name:"アオペン",rarity:"R",title:"氷の記録係",emoji:"🐧",description:"覚えたことを氷のノートに記録する。"},
- {id:"ruru",name:"ルルリス",rarity:"R",title:"風読みのリス",emoji:"🐿️",description:"風向きから次の冒険を予想する。"},
- {id:"denki-neko",name:"デンキーニャ",rarity:"R",title:"電光の発明家",emoji:"🐈",description:"しっぽの電気で不思議な道具を発明。"},
- {id:"sango",name:"サンゴロウ",rarity:"R",title:"深海の案内人",emoji:"🪸",description:"海の底に眠る秘密を知っている。"},
- {id:"luna-dragon",name:"ルナドラ",rarity:"SR",title:"月光の守護竜",emoji:"🐉",description:"努力を重ねる人の道を月明かりで照らす。"},
- {id:"solaris",name:"ソラリス",rarity:"SSR",title:"太陽の創世鳥",emoji:"🪽",description:"新しい可能性を世界に生み出す伝説の鳥。"}
+ {id:"mame-maru",image:"assets/gacha/mame-maru.svg",name:"まめまる",rarity:"N",title:"はじまりのタネ",emoji:"🌱",description:"小さな一歩を応援する、芽吹きの精霊。"},
+ {id:"pika-piyo",image:"assets/gacha/pika-piyo.svg",name:"ぴかぴよ",rarity:"N",title:"ひらめきのヒヨコ",emoji:"🐥",description:"ひらめくたびに頭のランプが光る。"},
+ {id:"kumo-n",image:"assets/gacha/kumo-suke.svg",name:"くもすけ",rarity:"N",title:"ふわふわ雲使い",emoji:"☁️",description:"つまずいた心をふわっと軽くする。"},
+ {id:"tsubu",image:"assets/gacha/tsuburin.svg",name:"つぶりん",rarity:"N",title:"まんまる探検家",emoji:"🐢",description:"あせらず一歩ずつ進む努力家。"},
+ {id:"mori-kko",image:"assets/gacha/mori-kko.svg",name:"モリッコ",rarity:"N",title:"森のきき耳",emoji:"🍄",description:"小さな発見を見逃さない森の住人。"},
+ {id:"hoshi-ne",image:"assets/gacha/hoshi-ne.svg",name:"ほしね",rarity:"N",title:"星くず拾い",emoji:"⭐",description:"夜空から知恵のかけらを集めている。"},
+ {id:"ao-penguin",image:"assets/gacha/ao-pen.svg",name:"アオペン",rarity:"R",title:"氷の記録係",emoji:"🐧",description:"覚えたことを氷のノートに記録する。"},
+ {id:"ruru",image:"assets/gacha/ruru-risu.svg",name:"ルルリス",rarity:"R",title:"風読みのリス",emoji:"🐿️",description:"風向きから次の冒険を予想する。"},
+ {id:"denki-neko",image:"assets/gacha/denki-nya.svg",name:"デンキーニャ",rarity:"R",title:"電光の発明家",emoji:"🐈",description:"しっぽの電気で不思議な道具を発明。"},
+ {id:"sango",image:"assets/gacha/sango-ro.svg",name:"サンゴロウ",rarity:"R",title:"深海の案内人",emoji:"🪸",description:"海の底に眠る秘密を知っている。"},
+ {id:"luna-dragon",image:"assets/gacha/luna-dragon.svg",name:"ルナドラ",rarity:"SR",title:"月光の守護竜",emoji:"🐉",description:"努力を重ねる人の道を月明かりで照らす。"},
+ {id:"solaris",image:"assets/gacha/solaris.svg",name:"ソラリス",rarity:"SSR",title:"太陽の創世鳥",emoji:"🪽",description:"新しい可能性を世界に生み出す伝説の鳥。"}
 ];
+
+function gachaImageMarkup(card,extraClass=""){const src=card&&card.image?card.image:"";return src?'<img class="'+extraClass+'" src="'+src+'" alt="'+(card.name||"キャラクター")+'" loading="lazy">':(card.emoji||"✨");}
+const gachaCardById=new Map(gachaCatalog.map(card=>[card.id,card]));
 function japanDayKeyForGacha(){const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));return values.year+"-"+values.month+"-"+values.day;}
 function renderGachaCollection(owned){
  const host=document.getElementById("gachaCollection");if(!host)return;
@@ -2079,7 +2082,7 @@ function renderGachaCollection(owned){
   const found=map.get(card.id),count=found?Number(found.count||0):0;
   return '<div class="gacha-card '+card.rarity+'">'+
    '<span class="gacha-rarity '+card.rarity+'">'+card.rarity+'</span>'+
-   '<div class="gacha-avatar">'+(count?card.emoji:"🔒")+'</div>'+
+   '<div class="gacha-avatar">'+(count?gachaImageMarkup(card):"🔒")+'</div>'+
    '<div class="gacha-name">'+(count?card.name:"？？？")+'</div>'+
    '<div class="gacha-title">'+(count?card.title:"まだ出会っていません")+'</div>'+
    '<div class="gacha-count">'+(count?"所持 "+count+"体":"未獲得")+'</div>'+
@@ -2118,7 +2121,7 @@ async function refreshGacha(){
   const history=document.getElementById("gachaHistory");
   history.innerHTML=historySnap.empty?'<div class="empty">まだガチャ履歴がありません。</div>':historySnap.docs.map(doc=>{
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"";
-   return '<div class="gacha-history-row"><div class="gacha-history-avatar">'+(item.emoji||"✨")+'</div><div style="min-width:0;flex:1"><strong>'+item.name+'</strong> <span class="gacha-rarity '+item.rarity+'">'+item.rarity+'</span><div class="muted small">'+time+(item.duplicate?"・重複 +"+item.pointsEarned+"pt":"・初獲得")+(item.guaranteed?"・天井":"")+'</div></div></div>';
+   return '<div class="gacha-history-row"><div class="gacha-history-avatar">'+(gachaCardById.has(item.cardId)?gachaImageMarkup(gachaCardById.get(item.cardId)):(item.emoji||"✨"))+'</div><div style="min-width:0;flex:1"><strong>'+item.name+'</strong> <span class="gacha-rarity '+item.rarity+'">'+item.rarity+'</span><div class="muted small">'+time+(item.duplicate?"・重複 +"+item.pointsEarned+"pt":"・初獲得")+(item.guaranteed?"・天井":"")+'</div></div></div>';
   }).join("");
  }catch(error){
   console.error("Gacha refresh failed:",error);
