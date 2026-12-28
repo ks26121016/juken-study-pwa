@@ -504,11 +504,29 @@ const firebaseConfig = {
   appId: "1:774504717532:web:517720cbf5260970a5e819",
   measurementId: "G-E4E2YHYKV3"
 };
+const useFirebaseEmulator = new URLSearchParams(window.location.search).get("emulator") === "1";
+if (useFirebaseEmulator) {
+  // Emulator-only project ID prevents accidental access to production data.
+  firebaseConfig.projectId = "demo-juken-study-pwa";
+}
 firebase.initializeApp(firebaseConfig);
 const firebaseAuth = firebase.auth();
+
 const firestore = firebase.firestore();
 const firebaseStorage = firebase.storage();
 const firebaseFunctions = firebase.app().functions("asia-northeast1");
+if (useFirebaseEmulator) {
+  // Use the same host as the page so a phone on the same Wi-Fi can reach the PC emulators.
+  const emulatorHost = window.location.hostname || "127.0.0.1";
+  firebaseAuth.useEmulator("http://" + emulatorHost + ":9099");
+  firestore.useEmulator(emulatorHost, 8080);
+  firebaseStorage.useEmulator(emulatorHost, 9199);
+  firebaseFunctions.useEmulator(emulatorHost, 5001);
+  const emulatorNotice = document.createElement("div");
+  emulatorNotice.textContent = "テスト環境（Firebase Emulator）— 本番データは使用しません";
+  emulatorNotice.style.cssText = "padding:8px 12px;background:#9b1c1c;color:#fff;text-align:center;font-weight:800;font-size:13px;position:relative;z-index:20";
+  document.body.insertBefore(emulatorNotice, document.body.firstChild);
+}
 var cloudSyncReady=false,cloudApplying=false,cloudUnsubs=[],cloudPushTimer=null,cloudDownloadInProgress=false,cloudPushInProgress=false,cloudPushAgain=false,cloudRemoteData={questions:new Map(),logs:new Map()};
 firebaseAuth.getRedirectResult().then(result => {
   const status=document.getElementById("firebaseAuthStatus");
