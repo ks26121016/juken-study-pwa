@@ -234,6 +234,32 @@
  .question-filter-pair select{padding:8px 7px;font-size:13px}
  .question-filter-grid .filter-status{grid-column:auto}
 }
+
+/* Family gacha and original character collection */
+.gacha-hero{background:linear-gradient(135deg,#183b67,#4c6f9d);color:#fff;border-radius:18px;padding:18px;margin-top:14px}
+.gacha-hero .gacha-ticket{font-size:34px;font-weight:850;line-height:1.2}
+.gacha-progress{height:10px;background:#ffffff40;border-radius:99px;overflow:hidden;margin:9px 0 5px}
+.gacha-progress>span{display:block;height:100%;background:#ffe08a;border-radius:99px}
+.gacha-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.gacha-stat{background:#ffffff18;border:1px solid #ffffff2b;border-radius:11px;padding:9px;min-width:0}
+.gacha-stat strong{display:block;font-size:18px}
+.gacha-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.gacha-card{border:1px solid var(--line);border-radius:14px;padding:10px 7px;text-align:center;background:#fff;min-width:0}
+.gacha-card .gacha-avatar{font-size:38px;line-height:1.35;min-height:54px}
+.gacha-card .gacha-name{font-weight:800;font-size:13px;overflow-wrap:anywhere}
+.gacha-card .gacha-title{font-size:10px;color:var(--muted);line-height:1.35;min-height:28px;margin-top:2px}
+.gacha-card .gacha-count{font-size:11px;font-weight:750;margin-top:6px;color:#40546b}
+.gacha-rarity{display:inline-block;font-size:10px;font-weight:850;border-radius:999px;padding:2px 7px;margin-bottom:4px}
+.gacha-rarity.N{background:#eef1f5;color:#586474}.gacha-rarity.R{background:#e7f1ff;color:#2863a4}.gacha-rarity.SR{background:#f2e8ff;color:#7542ad}.gacha-rarity.SSR{background:#fff0c8;color:#946000}
+.gacha-card.SR{border-color:#cbb0eb;background:#fcf9ff}.gacha-card.SSR{border-color:#e5c46b;background:#fffaf0;box-shadow:0 2px 10px #d6a83a20}
+.gacha-result{border:2px solid #d6b45e;background:#fffaf0;border-radius:16px;padding:15px;text-align:center;margin-top:12px}
+.gacha-result .gacha-avatar{font-size:66px;line-height:1.3}
+.gacha-result .gacha-name{font-size:21px;font-weight:850}
+.gacha-history-row{display:flex;align-items:center;gap:9px;padding:8px 0;border-bottom:1px solid var(--line)}
+.gacha-history-row:last-child{border-bottom:0}
+.gacha-history-avatar{font-size:25px;width:36px;text-align:center}
+@media(max-width:600px){.gacha-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.gacha-card{padding:9px 6px}.gacha-card .gacha-avatar{font-size:34px}.gacha-controls{gap:6px}.gacha-stat{padding:8px 6px}.gacha-stat strong{font-size:16px}.gacha-hero{padding:14px}.gacha-hero .gacha-ticket{font-size:29px}}
+
 </style>
 </head>
 <body>
@@ -253,6 +279,7 @@
 <button class="tab" data-tab="quiz" aria-label="問題演習"><span class="tab-icon" aria-hidden="true">✎</span><span class="tab-label"><span class="tab-mobile-label">演習</span><span class="tab-desktop-label">問題演習</span></span></button>
 <button class="tab" data-tab="manage" aria-label="問題管理"><span class="tab-icon" aria-hidden="true">▤</span><span class="tab-label"><span class="tab-mobile-label">問題</span><span class="tab-desktop-label">問題管理</span></span></button>
 <button class="tab" data-tab="stats" aria-label="学習記録"><span class="tab-icon tab-icon-record" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 19V5M4 19H21M8 16V12M13 16V8M18 16V4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tab-label"><span class="tab-mobile-label">記録</span><span class="tab-desktop-label">学習記録</span></span></button>
+<button class="tab" data-tab="gacha" aria-label="ガチャ"><span class="tab-icon" aria-hidden="true">✦</span><span class="tab-label"><span class="tab-mobile-label">ガチャ</span><span class="tab-desktop-label">キャラガチャ</span></span></button>
 <button class="tab" data-tab="data" aria-label="その他"><span class="tab-icon" aria-hidden="true">•••</span><span class="tab-label"><span class="tab-mobile-label">その他</span><span class="tab-desktop-label">データ管理・その他</span></span></button>
 </nav>
 <main class="main">
@@ -417,6 +444,32 @@
 <div class="section-title">日別解答数の推移</div><div class="card"><div class="muted small">回答数（問）</div><div id="countChart"></div></div>
 <div class="section-title">学習履歴（日付・時刻）</div><div class="card" id="recentStats"><div class="empty">まだ学習記録がありません。</div></div>
 </section>
+
+<section id="gacha" class="panel">
+ <div class="between"><div><h1 style="font-size:22px;margin:0">キャラガチャ</h1><div class="muted">オリジナルキャラクターを集めよう！</div></div><span class="pill">家族共通</span></div>
+ <div class="gacha-hero">
+  <div class="between" style="align-items:center"><div><div class="small" style="opacity:.85">家族のガチャチケット</div><div class="gacha-ticket"><span id="gachaTicketCount">0</span> 枚</div></div><div style="font-size:42px">🎟️</div></div>
+  <div class="gacha-progress"><span id="gachaDailyProgress" style="width:0%"></span></div>
+  <div class="small" id="gachaDailyHint">今日のユニーク正解 0 / 5 問</div>
+  <div class="gacha-controls">
+   <div class="gacha-stat"><span class="small">コレクション</span><strong id="gachaOwnedCount">0 / 12</strong></div>
+   <div class="gacha-stat"><span class="small">重複ポイント</span><strong id="gachaPointCount">0 pt</strong></div>
+   <div class="gacha-stat"><span class="small">天井カウント</span><strong id="gachaPityCount">0 / 50</strong></div>
+  </div>
+  <div class="small" style="margin-top:8px;opacity:.85" id="gachaPityHint">SR以上確定まであと50回</div>
+ </div>
+ <div class="card" style="margin-top:12px">
+  <div class="between"><div><strong>1回ガチャ</strong><div class="muted small">チケット1枚でキャラクターを1体獲得</div></div><button type="button" class="btn" id="gachaDrawBtn" onclick="drawOneGacha()" disabled>🎟️ ガチャを引く</button></div>
+  <div class="muted small" style="margin-top:9px">排出率：N 70% ／ R 25% ／ SR 4% ／ SSR 1%。50回連続でSR以上が出ない場合、次回はSR以上確定。</div>
+  <div id="gachaMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">家族共有にログインすると利用できます。</div>
+  <div id="gachaResult" class="hide"></div>
+ </div>
+ <div class="section-title">キャラクター図鑑</div>
+ <div id="gachaCollection" class="gacha-grid"></div>
+ <div class="section-title">最近のガチャ履歴</div>
+ <div class="card" id="gachaHistory"><div class="empty">まだガチャ履歴がありません。</div></div>
+</section>
+
 </main></div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -1144,6 +1197,7 @@ function showTab(id){
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));
  if(id==='manage')renderQuestions();
  if(id==='stats')renderStats();
+ if(id==='gacha')refreshGacha();
  if(id==='quiz')renderQuizSessionFilters(true);
  window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -1982,5 +2036,98 @@ async function refreshApp(){
   if(btn){btn.disabled=false;btn.textContent='最新版に更新'}
  }
 }
+
+
+// Original family gacha UI. All draw decisions and ticket deductions are server-side.
+const gachaCatalog = [
+ {id:"mame-maru",name:"まめまる",rarity:"N",title:"はじまりのタネ",emoji:"🌱",description:"小さな一歩を応援する、芽吹きの精霊。"},
+ {id:"pika-piyo",name:"ぴかぴよ",rarity:"N",title:"ひらめきのヒヨコ",emoji:"🐥",description:"ひらめくたびに頭のランプが光る。"},
+ {id:"kumo-n",name:"くもすけ",rarity:"N",title:"ふわふわ雲使い",emoji:"☁️",description:"つまずいた心をふわっと軽くする。"},
+ {id:"tsubu",name:"つぶりん",rarity:"N",title:"まんまる探検家",emoji:"🐢",description:"あせらず一歩ずつ進む努力家。"},
+ {id:"mori-kko",name:"モリッコ",rarity:"N",title:"森のきき耳",emoji:"🍄",description:"小さな発見を見逃さない森の住人。"},
+ {id:"hoshi-ne",name:"ほしね",rarity:"N",title:"星くず拾い",emoji:"⭐",description:"夜空から知恵のかけらを集めている。"},
+ {id:"ao-penguin",name:"アオペン",rarity:"R",title:"氷の記録係",emoji:"🐧",description:"覚えたことを氷のノートに記録する。"},
+ {id:"ruru",name:"ルルリス",rarity:"R",title:"風読みのリス",emoji:"🐿️",description:"風向きから次の冒険を予想する。"},
+ {id:"denki-neko",name:"デンキーニャ",rarity:"R",title:"電光の発明家",emoji:"🐈",description:"しっぽの電気で不思議な道具を発明。"},
+ {id:"sango",name:"サンゴロウ",rarity:"R",title:"深海の案内人",emoji:"🪸",description:"海の底に眠る秘密を知っている。"},
+ {id:"luna-dragon",name:"ルナドラ",rarity:"SR",title:"月光の守護竜",emoji:"🐉",description:"努力を重ねる人の道を月明かりで照らす。"},
+ {id:"solaris",name:"ソラリス",rarity:"SSR",title:"太陽の創世鳥",emoji:"🪽",description:"新しい可能性を世界に生み出す伝説の鳥。"}
+];
+function japanDayKeyForGacha(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
+function renderGachaCollection(owned){
+ const host=document.getElementById("gachaCollection");if(!host)return;
+ const map=new Map(owned.map(x=>[x.id,x]));
+ host.innerHTML=gachaCatalog.map(card=>{
+  const found=map.get(card.id),count=found?Number(found.count||0):0;
+  return '<div class="gacha-card '+card.rarity+'">'+
+   '<span class="gacha-rarity '+card.rarity+'">'+card.rarity+'</span>'+
+   '<div class="gacha-avatar">'+(count?card.emoji:"🔒")+'</div>'+
+   '<div class="gacha-name">'+(count?card.name:"？？？")+'</div>'+
+   '<div class="gacha-title">'+(count?card.title:"まだ出会っていません")+'</div>'+
+   '<div class="gacha-count">'+(count?"所持 "+count+"体":"未獲得")+'</div>'+
+   (count?'<div class="muted small" style="margin-top:4px">'+card.description+'</div>':'')+
+  '</div>';
+ }).join("");
+ document.getElementById("gachaOwnedCount").textContent=owned.length+" / "+gachaCatalog.length;
+}
+async function refreshGacha(){
+ const message=document.getElementById("gachaMessage"),button=document.getElementById("gachaDrawBtn");
+ if(!message||!button)return;
+ const user=firebaseAuth.currentUser,familyId=currentFamilyId();
+ if(!user){message.textContent="Googleログイン後に利用できます。";button.disabled=true;renderGachaCollection([]);return;}
+ if(!familyId){message.textContent="「その他」から家族共有を設定すると、家族共通ガチャを利用できます。";button.disabled=true;renderGachaCollection([]);return;}
+ message.textContent="家族のコレクションを読み込み中…";button.disabled=true;
+ try{
+  const root=firestore.collection("families").doc(familyId);
+  const [stateSnap,collectionSnap,historySnap]=await Promise.all([
+   root.collection("gacha").doc("state").get(),
+   root.collection("gacha").doc("collection").collection("cards").get(),
+   root.collection("gacha").doc("history").collection("items").orderBy("createdAt","desc").limit(8).get()
+  ]);
+  const state=stateSnap.exists?stateSnap.data():{};
+  const tickets=Number(state.tickets||0),pity=Number(state.pityCount||0);
+  const todayCount=state.dailyDayKey===japanDayKeyForGacha()?Number(state.dailyUniqueCorrectCount||0):0;
+  document.getElementById("gachaTicketCount").textContent=tickets;
+  document.getElementById("gachaPointCount").textContent=Number(state.collectionPoints||0)+" pt";
+  document.getElementById("gachaPityCount").textContent=pity+" / 50";
+  document.getElementById("gachaPityHint").textContent="SR以上確定まであと"+Math.max(0,50-pity)+"回";
+  document.getElementById("gachaDailyHint").textContent="今日のユニーク正解 "+todayCount+" / 5 問"+(todayCount>=5?"（チケット獲得条件達成）":"");
+  document.getElementById("gachaDailyProgress").style.width=Math.min(100,todayCount/5*100)+"%";
+  const owned=collectionSnap.docs.map(doc=>({id:doc.id,...doc.data()}));
+  renderGachaCollection(owned);
+  button.disabled=tickets<1;
+  message.textContent=tickets>0?"チケットを使ってガチャを引けます。":"チケットがありません。家族全体で1日5問の重複しない正解を目指しましょう。";
+  const history=document.getElementById("gachaHistory");
+  history.innerHTML=historySnap.empty?'<div class="empty">まだガチャ履歴がありません。</div>':historySnap.docs.map(doc=>{
+   const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"";
+   return '<div class="gacha-history-row"><div class="gacha-history-avatar">'+(item.emoji||"✨")+'</div><div style="min-width:0;flex:1"><strong>'+item.name+'</strong> <span class="gacha-rarity '+item.rarity+'">'+item.rarity+'</span><div class="muted small">'+time+(item.duplicate?"・重複 +"+item.pointsEarned+"pt":"・初獲得")+(item.guaranteed?"・天井":"")+'</div></div></div>';
+  }).join("");
+ }catch(error){
+  console.error("Gacha refresh failed:",error);
+  message.textContent="ガチャ情報を読み込めませんでした。家族共有とクラウド接続を確認してください。";
+  button.disabled=true;
+ }
+}
+async function drawOneGacha(){
+ const button=document.getElementById("gachaDrawBtn"),message=document.getElementById("gachaMessage"),result=document.getElementById("gachaResult");
+ if(!currentFamilyId()){message.textContent="家族共有を設定してください。";return;}
+ if(!firebaseAuth.currentUser){message.textContent="Googleログインしてください。";return;}
+ button.disabled=true;button.textContent="抽選中…";message.textContent="キャラクターを召喚しています…";result.classList.add("hide");result.innerHTML="";
+ try{
+  const response=await firebaseFunctions.httpsCallable("drawGacha")({familyId:currentFamilyId()});
+  const data=response.data,card=data.card;
+  result.innerHTML='<div class="gacha-result"><div class="gacha-rarity '+card.rarity+'">'+card.rarity+'</div><div class="gacha-avatar">'+card.emoji+'</div><div class="gacha-name">'+card.name+'</div><strong>'+card.title+'</strong><p class="muted">'+card.description+'</p><div class="success">'+(data.duplicate?"重複カード！ +"+data.pointsEarned+"ポイント":"新しいキャラクターを獲得！")+'</div></div>';
+  result.classList.remove("hide");
+  message.textContent="ガチャ結果がコレクションに反映されました。";
+  await refreshGacha();
+ }catch(error){
+  console.error("Gacha draw failed:",error);
+  message.textContent=error.message||"ガチャに失敗しました。時間をおいて再度お試しください。";
+  await refreshGacha();
+ }finally{
+  button.textContent="🎟️ ガチャを引く";
+ }
+}
+
 </script>
 </body></html>
