@@ -1,0 +1,127 @@
+const assert = require("node:assert/strict");
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore } = require("firebase-admin/firestore");
+
+const projectId = process.env.GCLOUD_PROJECT || "demo-juken-study-gacha";
+const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
+const functionsHost = process.env.FUNCTIONS_EMULATOR_HOST || "127.0.0.1:5001";
+const region = "asia-northeast1";
+const familyId = "ci-family-" + Date.now();
+
+initializeApp({ projectId });
+const db = getFirestore();
+
+async function createUser(email) {
+  const response = await fetch(
+    `http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, password: "test-password-123", returnSecureToken: true })
+    }
+  );
+  const data = await response.json();
+  assert.equal(response.ok, true, JSON.stringify(data));
+  return data;
+}
+
+async function callFunction(name, idToken, data) {
+  const response = await fetch(
+    `http://${functionsHost}/${projectId}/${region}/${name}`,
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${idToken}`
+      },
+      body: JSON.stringify({ data })
+    }
+  );
+  const body = await response.json();
+  if (!response.ok || body.error) {
+    const error = new Error(body.error?.message || `Callable ${name} failed: ${response.status}`);
+    error.code = body.error?.status;
+    throw error;
+  }
+  return body.result ?? body.data;
+}
+
+async function main() {
+  const owner = await createUser(`owner-${Date.now()}@example.test`);
+  const member = await createUser(`member-${Date.now()}@example.test`);
+  const family = db.collection("families").doc(familyId);
+  await family.set({ ownerUid: owner.localId });
+  await family.collection("members").doc(owner.localId).set({ role: "owner" });
+  await family.collection("members").doc(member.localId).set({ role: "member" });
+
+  for (let i = 1; i <= 5; i += 1) {
+    await family.collection("questions").doc(`question-${i}`).set({
+      questionType: "word",
+      answer: `answer-${i}`
+    });
+  }
+
+  for (let i = 1; i <= 4; i += 1) {
+    const result = await callFunction("recordCorrectAnswer", owner.idToken, {
+      familyId, questionId: `question-${i}`, submittedAnswer: `answer-${i}`
+    });
+    assert.equal(result.counted, true);
+    assert.equal(result.ticketGranted, false);
+  }
+
+  const fifth = await callFunction("recordCorrectAnswer", member.idToken, {
+    familyId, questionId: "question-5", submittedAnswer: "answer-5"
+  });
+  assert.equal(fifth.counted, true);
+  assert.equal(fifth.ticketGranted, true);
+  assert.equal(fifth.tickets, 1);
+
+  const duplicate = await callFunction("recordCorrectAnswer", owner.idToken, {
+    familyId, questionId: "question-5", submittedAnswer: "answer-5"
+  });
+  assert.equal(duplicate.counted, false);
+  assert.equal(duplicate.reason, "already-counted-today");
+
+  const incorrect = await callFunction("recordCorrectAnswer", owner.idToken, {
+    familyId, questionId: "question-1", submittedAnswer: "not-correct"
+  });
+  assert.equal(incorrect.counted, false);
+  assert.equal(incorrect.reason, "incorrect");
+
+  const draw = await callFunction("drawGacha", member.idToken, { familyId });
+  assert.ok(draw.card?.id);
+  assert.equal(draw.tickets, 0);
+
+  const added = await callFunction("adjustCollectionPoints", member.idToken, {
+    familyId, delta: 25, reason: "CI test addition", memo: "member role"
+  });
+  assert.equal(added.after, 25);
+
+  const subtracted = await callFunction("adjustCollectionPoints", owner.idToken, {
+    familyId, delta: -10, reason: "CI test subtraction"
+  });
+  assert.equal(subtracted.after, 15);
+
+  await assert.rejects(
+    callFunction("adjustCollectionPoints", owner.idToken, {
+      familyId, delta: -100, reason: "Must reject negative balance"
+    }),
+    /ポイント残高が不足/
+  );
+
+  for (let i = 0; i < 101; i += 1) {
+    await callFunction("adjustCollectionPoints", owner.idToken, {
+      familyId, delta: 1, reason: `Retention test ${i}`
+    });
+  }
+  const history = await family.collection("gacha").doc("pointHistory")
+    .collection("items").get();
+  assert.equal(history.size, 100, "point adjustment history should retain only 100 records");
+
+  console.log("PASS: family member auth, 5 unique correct answers -> ticket, duplicate guard, draw, point adjustments, negative balance guard, 100-entry history retention");
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
