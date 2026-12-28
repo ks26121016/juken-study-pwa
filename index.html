@@ -224,6 +224,16 @@
  #editor>.row:last-child{position:sticky;bottom:calc(-18px - env(safe-area-inset-bottom));z-index:3;margin:12px -14px calc(-18px - env(safe-area-inset-bottom));padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.97);border-top:1px solid var(--line)}
  #editor>.row:last-child .btn{flex:1;min-height:46px}
 }
+
+.question-filter-pair{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+.question-filter-pair label{min-width:0}
+.question-filter-pair select{min-width:0}
+@media(max-width:600px){
+ .question-filter-pair{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .question-filter-pair label{font-size:11px}
+ .question-filter-pair select{padding:8px 7px;font-size:13px}
+ .question-filter-grid .filter-status{grid-column:auto}
+}
 </style>
 </head>
 <body>
@@ -290,7 +300,7 @@
 <div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
 <div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
 </div>
-<div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>回答形式<select id="filterQuestionType" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="word">単語・記述</option><option value="choice">選択問題</option><option value="multi_choice">複数選択</option></select></label><label class="filter-status">学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
+<div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><div class="question-filter-pair"><label>回答形式<select id="filterQuestionType" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="word">単語・記述</option><option value="choice">選択問題</option><option value="multi_choice">複数選択</option></select></label><label>学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
 <div class="question-bulk-delete card">
 <div class="between question-bulk-head"><strong>一括削除</strong><span id="selectedQuestionCount" class="muted small">0問選択中</span></div>
 <div class="question-bulk-actions">
@@ -1354,8 +1364,9 @@ function startReviewFromLastSession(){
  document.querySelectorAll('.quiz-session-check').forEach(x=>{x.checked=selected.has(x.value)});
  renderQuizTopicFilter();document.getElementById('quizTopic').value=lastQuizConditions.topic||'all';
 }
-function startSingleQuestionTest(id){const q=questions.find(x=>String(x.id)===String(id));if(!q)return;questionPreviewMode=true;quizItems=[q];quizIndex=0;quizCorrect=0;document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showTab('quiz');showQuestion();}
-function returnFromSingleQuestionTest(){questionPreviewMode=false;document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');showTab('manage');}
+let singleQuestionReturnPosition=null;
+function startSingleQuestionTest(id){const q=questions.find(x=>String(x.id)===String(id));if(!q)return;const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===String(id));singleQuestionReturnPosition={id:String(id),scrollY:window.scrollY,rowTop:row?row.getBoundingClientRect().top:null};questionPreviewMode=true;quizItems=[q];quizIndex=0;quizCorrect=0;document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showTab('quiz');showQuestion();}
+function returnFromSingleQuestionTest(){const saved=singleQuestionReturnPosition;questionPreviewMode=false;document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');showTab('manage');if(saved){requestAnimationFrame(()=>{const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===saved.id);if(row&&saved.rowTop!==null){const delta=row.getBoundingClientRect().top-saved.rowTop;window.scrollBy(0,delta);}else{window.scrollTo(0,saved.scrollY);}singleQuestionReturnPosition=null;});}}
 function beginQuiz(){
  questionPreviewMode=false;
  const grade=document.getElementById('quizGrade').value,topic=document.getElementById('quizTopic').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;
