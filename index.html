@@ -1229,6 +1229,31 @@ async function saveQuestion(){
  }catch(err){alert('画像の保存に失敗しました。ブラウザの空き容量を確認してください。');console.error(err)}
 }
 function editQuestion(id){let q=questions.find(x=>x.id===id);if(!q)return;const editor=document.getElementById('editor'),slot=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>el.dataset.editSlot===String(id));if(!slot)return;slot.appendChild(editor);editor.classList.remove('hide');document.getElementById('editorTitle').textContent='問題を編集';document.getElementById('editId').value=q.id;document.getElementById('fSubject').value=q.subject;document.getElementById('fGrade').value=getQuestionGrade(q);document.getElementById('fSession').value=getQuestionSession(q);document.getElementById('fTopic').value=getQuestionTopic(q);document.getElementById('fQuestion').value=q.question;document.getElementById('fAnswer').value=q.answer;document.getElementById('fExplanation').value=q.explanation;document.getElementById('fQuestionType').value=q.questionType||'word';document.getElementById('fOptions').value=(q.options||[]).join(String.fromCharCode(10));toggleOptionsField();focusQuestionEditor();loadEditorImage(id)}
+async function duplicateQuestion(id){
+ const source=questions.find(q=>String(q.id)===String(id));
+ if(!source)return;
+ const newId=uid(),now=Date.now();
+ const copy={...source,id:newId,createdAt:now,updatedAt:now,attempts:0,correct:0,wrong:0};
+ delete copy._deleted;delete copy._syncUpdatedAt;
+ try{
+  const image=await getQuestionImage(source.id);
+  if(image)await putQuestionImage(newId,image);
+  else if(source.hasImage&&firebaseAuth.currentUser){
+   const imageUrl=await getQuestionImageFromCloud(source.id);
+   if(imageUrl){
+    const response=await fetch(imageUrl);
+    if(response.ok){const blob=await response.blob();await putQuestionImage(newId,blob)}
+   }
+  }
+  questions.unshift(copy);
+  persist();renderQuestions();
+  const status=document.getElementById('firebaseCloudStatus');
+  if(status)status.textContent='問題を複製しました。クラウドへ自動同期します。';
+ }catch(error){
+  console.error('Question duplication failed:',error);
+  alert('問題の複製に失敗しました。元の問題は変更していません。');
+ }
+}
 function deleteQuestion(id){if(confirm('この問題を削除しますか？')){questions=questions.filter(q=>q.id!==id);deleteQuestionImage(id).catch(()=>{});persist();renderQuestions()}}
 let selectedQuestionIds=new Set();
 function updateSelectedQuestionCount(){const el=document.getElementById('selectedQuestionCount');if(el)el.textContent=selectedQuestionIds.size+'問選択中'}
@@ -1263,7 +1288,7 @@ function renderQuestions(){
  const el=document.getElementById('questionList'),count=document.getElementById('questionResultCount');
  if(count)count.textContent=arr.length+' / '+questions.length+'問';
  if(!arr.length){el.innerHTML='<div class="empty">該当する問題がありません。</div>';updateSelectedQuestionCount();return}
- el.innerHTML=arr.map(q=>{const attempts=Number(q.attempts||0),correct=Number(q.correct||0),rate=attempts?Math.round(correct/attempts*100):null,created=Number(q.createdAt)||0,updated=Number(q.updatedAt)||created,now=Date.now(),isNew=updated>0&&now-updated>=0&&now-updated<=5*60*1000,fmt=t=>t?new Date(t).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'不明',subjectClass=({'理科':'science','社会':'social','国語':'japanese','算数':'math'})[q.subject]||'other',subjectIcon=({'理科':'⚗','社会':'🌏','国語':'文','算数':'∑'})[q.subject]||'●';return `<article class="question-row" data-edit-slot="${esc(q.id)}"><div class="question-row-main"><label class="question-check"><input type="checkbox" class="question-select" value="${esc(q.id)}" ${selectedQuestionIds.has(q.id)?'checked':''} onchange="toggleQuestionSelection(this.value,this.checked)"><span class="muted small">選択</span></label><div class="question-row-content"><div class="question-tags"><span class="pill ${subjectClass}"><span class="subject-icon" aria-hidden="true">${subjectIcon}</span>${esc(q.subject||'科目未設定')}</span><span class="muted small">${esc([getQuestionGrade(q),getQuestionSession(q),getQuestionTopic(q)].filter(Boolean).join('・')||'分類未設定')}</span>${isNew?'<span class="pill" style="background:#e8f4ff;color:#1762a1">New</span>':''}</div><div class="question-row-title">${esc(q.question)}</div><div class="muted small">追加：${fmt(created)} ・ 更新：${fmt(updated)}</div><div class="muted small">正解 ${correct} / 解答 ${attempts} ・ 正答率 ${rate===null?'—':rate+'%'} ・ 間違い ${Number(q.wrong||0)}回</div></div><img data-question-thumb="${esc(q.id)}" alt="問題画像" title="登録画像" class="question-thumb"></div><div class="question-row-actions"><button class="btn secondary small" onclick="startSingleQuestionTest('${q.id}')">演習</button><button class="btn ghost small" onclick="editQuestion('${q.id}')">編集</button><button class="btn danger small" onclick="deleteQuestion('${q.id}')">削除</button></div></article>`}).join('');
+ el.innerHTML=arr.map(q=>{const attempts=Number(q.attempts||0),correct=Number(q.correct||0),rate=attempts?Math.round(correct/attempts*100):null,created=Number(q.createdAt)||0,updated=Number(q.updatedAt)||created,now=Date.now(),isNew=updated>0&&now-updated>=0&&now-updated<=5*60*1000,fmt=t=>t?new Date(t).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'不明',subjectClass=({'理科':'science','社会':'social','国語':'japanese','算数':'math'})[q.subject]||'other',subjectIcon=({'理科':'⚗','社会':'🌏','国語':'文','算数':'∑'})[q.subject]||'●';return `<article class="question-row" data-edit-slot="${esc(q.id)}"><div class="question-row-main"><label class="question-check"><input type="checkbox" class="question-select" value="${esc(q.id)}" ${selectedQuestionIds.has(q.id)?'checked':''} onchange="toggleQuestionSelection(this.value,this.checked)"><span class="muted small">選択</span></label><div class="question-row-content"><div class="question-tags"><span class="pill ${subjectClass}"><span class="subject-icon" aria-hidden="true">${subjectIcon}</span>${esc(q.subject||'科目未設定')}</span><span class="muted small">${esc([getQuestionGrade(q),getQuestionSession(q),getQuestionTopic(q)].filter(Boolean).join('・')||'分類未設定')}</span>${isNew?'<span class="pill" style="background:#e8f4ff;color:#1762a1">New</span>':''}</div><div class="question-row-title">${esc(q.question)}</div><div class="muted small">追加：${fmt(created)} ・ 更新：${fmt(updated)}</div><div class="muted small">正解 ${correct} / 解答 ${attempts} ・ 正答率 ${rate===null?'—':rate+'%'} ・ 間違い ${Number(q.wrong||0)}回</div></div><img data-question-thumb="${esc(q.id)}" alt="問題画像" title="登録画像" class="question-thumb"></div><div class="question-row-actions"><button class="btn secondary small" onclick="startSingleQuestionTest('${q.id}')">演習</button><button class="btn ghost small" onclick="editQuestion('${q.id}')">編集</button><button class="btn secondary small" onclick="duplicateQuestion('${q.id}')">複製</button><button class="btn danger small" onclick="deleteQuestion('${q.id}')">削除</button></div></article>`}).join('');
  el.querySelectorAll('[data-question-thumb]').forEach(async img=>{try{const id=img.dataset.questionThumb,blob=await getQuestionImage(id);if(blob){img.src=URL.createObjectURL(blob);img.classList.add('visible')}else{const q=questions.find(x=>String(x.id)===String(id));if(q&&q.hasImage){const url=await getQuestionImageFromCloud(id);if(url){img.src=url;img.classList.add('visible')}}}}catch(e){}});
  updateSelectedQuestionCount();
 }
