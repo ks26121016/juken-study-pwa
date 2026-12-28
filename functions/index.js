@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { rarityForRoll, duplicatePoints } = require("./gacha-logic");
 
 initializeApp();
 const db = getFirestore();
@@ -23,7 +24,6 @@ const CHARACTERS = [
   { id: "inu", name: "いぬ（戌）", rarity: "N", emoji: "🐶" },
   { id: "inoshishi", name: "いのしし（亥）", rarity: "N", emoji: "🐗" }
 ];
-const DUPLICATE_POINTS = { N: 5, R: 15, SR: 50, SSR: 200 };
 const ADJUST_REASONS = new Set(["保護者による追加", "イベント報酬", "景品交換", "修正・調整", "その他"]);
 
 function fail(code, message) { throw new HttpsError(code, message); }
@@ -55,12 +55,7 @@ function emptyState() {
   return { tickets: 0, correctProgress: 0, drawCount: 0, points: 0, owned: [], updatedAt: FieldValue.serverTimestamp() };
 }
 function chooseRarity(drawCount) {
-  const roll = crypto.randomInt(0, 10000) / 100;
-  if (drawCount % 50 === 0) return roll < 50 ? "SSR" : "SR";
-  if (roll < 1) return "SSR";
-  if (roll < 5) return "SR";
-  if (roll < 30) return "R";
-  return "N";
+  return rarityForRoll(drawCount, crypto.randomInt(0, 10000) / 100);
 }
 function chooseCharacter(rarity) {
   const pool = CHARACTERS.filter(character => character.rarity === rarity);
@@ -87,7 +82,7 @@ exports.gachaDraw = onCall({ region: REGION, maxInstances: 10 }, async request =
     const character = chooseCharacter(rarity);
     const owned = Array.isArray(current.owned) ? current.owned : [];
     const duplicate = owned.includes(character.id);
-    const earnedPoints = duplicate ? DUPLICATE_POINTS[rarity] : 0;
+    const earnedPoints = duplicate ? duplicatePoints(rarity) : 0;
     const result = {
       characterId: character.id, name: character.name, rarity, emoji: character.emoji,
       duplicate, earnedPoints, drawCount
