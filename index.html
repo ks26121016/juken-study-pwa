@@ -1128,7 +1128,23 @@ function showCloudSyncError(err){
  if(el)el.textContent="自動同期エラー ["+(err.code||"unknown")+"]："+(err.message||"");
 }
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
-function showTab(id){document.getElementById('firebaseAuthPanel')?.classList.toggle('hide',id==='quiz');document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));if(id==='manage')renderQuestions();if(id==='stats')renderStats();if(id==='quiz')renderQuizSessionFilters(true);window.scrollTo({top:0,behavior:'smooth'})}
+function showTab(id){
+ // 個別演習中にメニューから問題管理へ移動した場合は、中断状態を破棄して一覧へ戻す。
+ if(id==='manage'&&questionPreviewMode&&singleQuestionReturnPosition){
+  const interrupted=singleQuestionReturnPosition;
+  singleQuestionReturnPosition=null;
+  clearSingleQuestionTestScreens();
+  // 編集画面から開始していた場合、一覧の再描画前に編集DOMを安全な定位置へ戻す。
+  if(interrupted.origin==='editor')closeEditor();
+ }
+ document.getElementById('firebaseAuthPanel')?.classList.toggle('hide',id==='quiz');
+ document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));
+ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));
+ if(id==='manage')renderQuestions();
+ if(id==='stats')renderStats();
+ if(id==='quiz')renderQuizSessionFilters(true);
+ window.scrollTo({top:0,behavior:'smooth'});
+}
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
 function isReviewDue(q,now=Date.now()){const due=Number(q.reviewDueAt)||0;return due?due<=now:(Number(q.wrong)||0)>0;}
 function renderHome(){
