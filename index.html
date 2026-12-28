@@ -190,6 +190,12 @@
 @media(min-width:701px){.main{padding-top:22px}}
 
  .tab-icon-record svg{display:block;width:25px;height:25px}
+
+.question-sort-row{display:flex;align-items:center;gap:8px;margin:2px 0 10px;flex-wrap:wrap}
+.question-sort-row label{font-size:12px;font-weight:750;color:#526477}
+.question-sort-row select{flex:1 1 120px;min-width:0;padding:9px 10px;border:1px solid #ccd6e1;border-radius:9px;background:#fff;color:var(--ink);font-size:14px}
+.question-sort-row .btn{min-height:40px;padding:8px 13px;white-space:nowrap}
+@media(max-width:600px){.question-sort-row{gap:7px}.question-sort-row select{min-height:42px}.question-sort-row .btn{min-height:42px}}
 </style>
 </head>
 <body>
@@ -256,7 +262,7 @@
 <div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
 <div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
 </div>
-<div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label class="filter-status">学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
+<div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-sort-row"><label for="questionSortBy">並び替え</label><select id="questionSortBy" onchange="renderQuestions()"><option value="session">回</option><option value="createdAt">追加日</option><option value="updatedAt">更新日</option></select><button type="button" id="questionSortDirection" class="btn secondary small" onclick="toggleQuestionSortDirection()" aria-label="並び順を切り替え">昇順 ↑</button></div><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label class="filter-status">学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
 <div class="card" style="margin:10px 0;padding:12px">
 <div class="between"><strong>一括削除</strong><span id="selectedQuestionCount" class="muted small">0問選択中</span></div>
 <div class="row" style="margin-top:9px">
@@ -1177,11 +1183,26 @@ function deleteSelectedQuestions(){
  if(!confirm(ids.length+'問を削除します。この操作は取り消せません。よろしいですか？'))return;
  const remove=new Set(ids);questions=questions.filter(q=>!remove.has(q.id));ids.forEach(id=>deleteQuestionImage(id).catch(()=>{}));selectedQuestionIds.clear();persist();renderQuestions();alert(ids.length+'問を削除しました。');
 }
+let questionSortDirection='asc';
+function toggleQuestionSortDirection(){
+ questionSortDirection=questionSortDirection==='asc'?'desc':'asc';
+ renderQuestions();
+}
 function renderQuestions(){
  refreshQuestionFilterOptions();
  const value=id=>document.getElementById(id)?.value||'';
  const s=value('searchQuestions').toLowerCase(),subject=value('filterSubject'),grade=value('filterGrade'),session=value('filterSession'),topic=value('filterTopic'),status=value('filterReview');
+ const sortBy=value('questionSortBy')||'session',sortButton=document.getElementById('questionSortDirection');
+ if(sortButton){const asc=questionSortDirection==='asc';sortButton.textContent=asc?'昇順 ↑':'降順 ↓';sortButton.setAttribute('aria-label',asc?'昇順。押すと降順':'降順。押すと昇順');}
+ const sessionCollator=new Intl.Collator('ja',{numeric:true,sensitivity:'base'});
  const arr=questions.filter(q=>(subject==='すべて'||q.subject===subject)&&(!grade||grade==='すべて'||getQuestionGrade(q)===grade)&&(!session||session==='すべて'||getQuestionSession(q)===session)&&(!topic||topic==='すべて'||getQuestionTopic(q)===topic)&&(!status||status==='すべて'||(status==='wrong'?Number(q.wrong||0)>0:status==='due'?isReviewDue(q):status==='unanswered'?Number(q.attempts||0)===0:Number(q.attempts||0)>0))&&(`${q.question} ${q.unit} ${q.answer}`).toLowerCase().includes(s));
+ arr.sort((a,b)=>{
+  let result=0;
+  if(sortBy==='session')result=sessionCollator.compare(String(getQuestionSession(a)||''),String(getQuestionSession(b)||''));
+  else if(sortBy==='createdAt')result=(Number(a.createdAt)||0)-(Number(b.createdAt)||0);
+  else if(sortBy==='updatedAt')result=(Number(a.updatedAt)||Number(a.createdAt)||0)-(Number(b.updatedAt)||Number(b.createdAt)||0);
+  return questionSortDirection==='asc'?result:-result;
+ });
  const el=document.getElementById('questionList'),count=document.getElementById('questionResultCount');
  if(count)count.textContent=arr.length+' / '+questions.length+'問';
  if(!arr.length){el.innerHTML='<div class="empty">該当する問題がありません。</div>';updateSelectedQuestionCount();return}
