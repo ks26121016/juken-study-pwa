@@ -13,6 +13,11 @@
 .point-log .delta{font-weight:900;white-space:nowrap}.point-log .plus{color:#9cf0c6}.point-log .minus{color:#ffb5b5}
 @media(max-width:360px){.admin-actions{gap:7px}}
 .row{display:flex;justify-content:space-between;align-items:center}
+
+/* Prevent accidental double-tap zoom in the gacha demo.
+   Keep pinch zoom available. */
+html,body{touch-action:manipulation}
+button,a,input,select{touch-action:manipulation}
 </style></head><body><main class="app">
 <header class="top"><div class="brand">📚 ガチャ体験版</div><a class="home-link" href="../../">← なんでもスタディ HOME</a></header>
 <section class="panel"><div class="stats"><div><div class="muted">所持チケット</div><div class="big">🎟️ <span id="tickets">1</span> 枚</div></div><div style="text-align:right"><div class="muted">コレクションポイント</div><div class="points-value">⭐ <span id="points">0</span> pt</div></div></div><div class="stats" style="margin-top:12px"><div class="muted">正解数の進捗</div><b><span id="progressText">0</span> / 5 問</b></div><div class="progress"><div class="bar" id="bar"></div></div><button class="btn" id="correct">正解を1問追加する</button><p class="sub">デモ用：5問正解するとチケットが1枚増えます。</p></section>
