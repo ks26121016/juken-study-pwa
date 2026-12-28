@@ -2139,7 +2139,7 @@ async function drawOneGacha(){
  try{
   const response=await firebaseFunctions.httpsCallable("drawGacha")({familyId:currentFamilyId()});
   const data=response.data,card=data.card;
-  result.innerHTML='<div class="gacha-result rarity-'+card.rarity+'"><div class="gacha-rarity '+card.rarity+'">'+card.rarity+'</div><div class="gacha-avatar">'+card.emoji+'</div><div class="gacha-name">'+card.name+'</div><strong>'+card.title+'</strong><p class="muted">'+card.description+'</p><div class="success">'+(data.duplicate?"重複カード！ +"+data.pointsEarned+"ポイント":"新しいキャラクターを獲得！")+'</div></div>';
+  result.innerHTML='<div class="gacha-result rarity-'+card.rarity+'"><div class="gacha-rarity '+card.rarity+'">'+card.rarity+'</div><div class="gacha-avatar">'+gachaImageMarkup(gachaCardById.get(card.id)||card)+'</div><div class="gacha-name">'+card.name+'</div><strong>'+card.title+'</strong><p class="muted">'+card.description+'</p><div class="success">'+(data.duplicate?"重複カード！ +"+data.pointsEarned+"ポイント":"新しいキャラクターを獲得！")+'</div></div>';
   const revealed=result.firstElementChild;
   if(revealed){void revealed.offsetWidth;revealed.classList.add("gacha-reveal");}
   message.textContent=card.rarity==="SSR"?"✨ SSR登場！おめでとう！":card.rarity==="SR"?"🌙 SR登場！やったね！":"ガチャ結果がコレクションに反映されました。";
