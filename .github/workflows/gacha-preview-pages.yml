@@ -1,4 +1,4 @@
-name: Deploy gacha phone preview
+name: Deploy gacha phone preview and main app
 on:
   push:
     branches:
