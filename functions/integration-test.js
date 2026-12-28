@@ -37,10 +37,17 @@ async function main() {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ email: "gacha-outsider@example.test", password: "test-password-123", returnSecureToken: true })
   });
+  const secondParent = await json(`${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "gacha-second-parent@example.test", password: "test-password-123", returnSecureToken: true })
+  });
   const app = initializeApp({ projectId });
   const db = getFirestore(app);
   await db.doc(`families/${familyId}/members/${auth.localId}`).set({
     uid: auth.localId, role: "owner", email: auth.email
+  });
+  await db.doc(`families/${familyId}/members/${secondParent.localId}`).set({
+    uid: secondParent.localId, role: "member", email: secondParent.email
   });
 
   await assert.rejects(
@@ -118,7 +125,8 @@ async function main() {
     await db.doc(`families/${familyId}/questions/${questionId}`).set({
       questionType: "word", answer, question: `テスト問題 ${n}`
     });
-    const verified = await call("gachaVerifyLearningAnswer", auth.idToken, {
+    const answerToken = n === 5 ? secondParent.idToken : auth.idToken;
+    const verified = await call("gachaVerifyLearningAnswer", answerToken, {
       familyId, requestId: request(`correct_answer_${n}_verify_123`),
       questionId, submittedAnswer: answer
     });
@@ -131,7 +139,7 @@ async function main() {
   assert.equal(answerState.correctAnswersTotal, 5, "all five unique correct answers are counted");
   assert.equal(answerState.tickets, 1, "five verified correct answers award exactly one ticket");
 
-  const earnedTicketDraw = await call("gachaDraw", auth.idToken, {
+  const earnedTicketDraw = await call("gachaDraw", secondParent.idToken, {
     familyId, requestId: request("earned_ticket_draw_12345")
   });
   assert.ok(earnedTicketDraw.characterId, "the earned ticket can be used for a draw");
@@ -160,7 +168,7 @@ async function main() {
   const events = await db.collection(`families/${familyId}/gachaEvents`).get();
   assert.equal(events.size, 12, "two adjustments, three draws and seven answer events must be stored");
 
-  console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, empty balance rejection, concurrent draw protection, server-side answer verification, five-correct-answer ticket awards, duplicate-answer protection, state and event persistence.");
+  console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, empty balance rejection, concurrent draw protection, server-side answer verification, five-correct-answer ticket awards shared across two parent accounts, cross-account ticket draw, duplicate-answer protection, state and event persistence.");
   await app.delete();
 }
 
