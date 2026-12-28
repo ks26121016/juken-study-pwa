@@ -260,6 +260,24 @@
 .gacha-history-avatar{font-size:25px;width:36px;text-align:center}
 @media(max-width:600px){.gacha-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.gacha-card{padding:9px 6px}.gacha-card .gacha-avatar{font-size:34px}.gacha-controls{gap:6px}.gacha-stat{padding:8px 6px}.gacha-stat strong{font-size:16px}.gacha-hero{padding:14px}.gacha-hero .gacha-ticket{font-size:29px}}
 
+
+/* Gacha summon and rarity reveal effects */
+.gacha-summon-stage{position:relative;overflow:hidden;text-align:center;margin-top:12px;padding:22px 12px;border-radius:16px;background:radial-gradient(circle at 50% 40%,#315c91,#102746 72%);color:#fff;min-height:174px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.gacha-summon-orb{font-size:52px;line-height:1.2;filter:drop-shadow(0 0 12px #fff6);animation:gachaOrbPulse .85s ease-in-out infinite alternate}
+.gacha-summon-rays{position:absolute;inset:-50%;background:repeating-conic-gradient(from 0deg,#fff0 0deg 12deg,#ffffff25 13deg 14deg,#fff0 15deg 30deg);animation:gachaRays 5s linear infinite}
+.gacha-summon-label{position:relative;font-weight:850;letter-spacing:.12em;text-shadow:0 2px 8px #0008}
+.gacha-result.gacha-reveal{animation:gachaReveal .75s cubic-bezier(.16,1,.3,1) both}
+.gacha-result.gacha-reveal .gacha-avatar{animation:gachaCharacterPop .65s .12s cubic-bezier(.16,1.4,.3,1) both}
+.gacha-result.rarity-SR{border-color:#9b6ad0;box-shadow:0 0 0 3px #eadbff,0 0 24px #a66be477}
+.gacha-result.rarity-SSR{border-color:#d6a52f;box-shadow:0 0 0 3px #ffedb5,0 0 32px #f4c54f99}
+.gacha-result.rarity-SR.gacha-reveal,.gacha-result.rarity-SSR.gacha-reveal{animation:gachaRevealRare 1.1s cubic-bezier(.16,1,.3,1) both}
+@keyframes gachaOrbPulse{from{transform:scale(.82) rotate(-8deg);filter:drop-shadow(0 0 5px #fff8)}to{transform:scale(1.14) rotate(8deg);filter:drop-shadow(0 0 24px #fff)}}
+@keyframes gachaRays{to{transform:rotate(360deg)}}
+@keyframes gachaReveal{0%{opacity:0;transform:translateY(18px) scale(.82)}65%{opacity:1;transform:translateY(-3px) scale(1.04)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes gachaRevealRare{0%{opacity:0;transform:scale(.65);filter:brightness(2)}55%{opacity:1;transform:scale(1.07);filter:brightness(1.3)}100%{opacity:1;transform:scale(1);filter:brightness(1)}}
+@keyframes gachaCharacterPop{0%{transform:scale(.2) rotate(-18deg)}70%{transform:scale(1.2) rotate(7deg)}100%{transform:scale(1) rotate(0)}}
+@media(prefers-reduced-motion:reduce){.gacha-summon-rays,.gacha-summon-orb,.gacha-result.gacha-reveal,.gacha-result.gacha-reveal .gacha-avatar{animation:none!important}}
+
 </style>
 </head>
 <body>
@@ -2112,13 +2130,16 @@ async function drawOneGacha(){
  const button=document.getElementById("gachaDrawBtn"),message=document.getElementById("gachaMessage"),result=document.getElementById("gachaResult");
  if(!currentFamilyId()){message.textContent="家族共有を設定してください。";return;}
  if(!firebaseAuth.currentUser){message.textContent="Googleログインしてください。";return;}
- button.disabled=true;button.textContent="抽選中…";message.textContent="キャラクターを召喚しています…";result.classList.add("hide");result.innerHTML="";
+ button.disabled=true;button.textContent="召喚中…";message.textContent="光の中からキャラクターを呼び出しています…";
+ result.classList.remove("hide");
+ result.innerHTML='<div class="gacha-summon-stage"><div class="gacha-summon-rays"></div><div class="gacha-summon-orb">✨</div><div class="gacha-summon-label">SUMMONING…</div><div class="small" style="position:relative;opacity:.85">どんな仲間に出会えるかな？</div></div>';
  try{
   const response=await firebaseFunctions.httpsCallable("drawGacha")({familyId:currentFamilyId()});
   const data=response.data,card=data.card;
-  result.innerHTML='<div class="gacha-result"><div class="gacha-rarity '+card.rarity+'">'+card.rarity+'</div><div class="gacha-avatar">'+card.emoji+'</div><div class="gacha-name">'+card.name+'</div><strong>'+card.title+'</strong><p class="muted">'+card.description+'</p><div class="success">'+(data.duplicate?"重複カード！ +"+data.pointsEarned+"ポイント":"新しいキャラクターを獲得！")+'</div></div>';
-  result.classList.remove("hide");
-  message.textContent="ガチャ結果がコレクションに反映されました。";
+  result.innerHTML='<div class="gacha-result rarity-'+card.rarity+'"><div class="gacha-rarity '+card.rarity+'">'+card.rarity+'</div><div class="gacha-avatar">'+card.emoji+'</div><div class="gacha-name">'+card.name+'</div><strong>'+card.title+'</strong><p class="muted">'+card.description+'</p><div class="success">'+(data.duplicate?"重複カード！ +"+data.pointsEarned+"ポイント":"新しいキャラクターを獲得！")+'</div></div>';
+  const revealed=result.firstElementChild;
+  if(revealed){void revealed.offsetWidth;revealed.classList.add("gacha-reveal");}
+  message.textContent=card.rarity==="SSR"?"✨ SSR登場！おめでとう！":card.rarity==="SR"?"🌙 SR登場！やったね！":"ガチャ結果がコレクションに反映されました。";
   await refreshGacha();
  }catch(error){
   console.error("Gacha draw failed:",error);
