@@ -73,10 +73,16 @@ async function main() {
   assert.equal(state.tickets, 0, "one ticket must be consumed exactly once");
   assert.equal(state.drawCount, 1, "draw count must increase exactly once");
   assert.equal(state.owned.length, 1, "new character must be stored");
+  await assert.rejects(
+    call("gachaDraw", auth.idToken, { familyId, requestId: request("no_ticket_draw_123456") }),
+    /チケット/,
+    "draw must fail when no tickets remain"
+  );
+
   const events = await db.collection(`families/${familyId}/gachaEvents`).get();
   assert.equal(events.size, 2, "one adjustment and one draw event must be stored");
 
-  console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, state and event persistence.");
+  console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, empty balance rejection, state and event persistence.");
   await app.delete();
 }
 
