@@ -518,7 +518,23 @@ const SYNC_QUEUE_KEY="jukenStudy.syncQueue.v2";
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}}
 function syncItemMap(items){const m=new Map();(items||[]).forEach(x=>{if(x&&x.id)m.set(String(x.id),JSON.stringify(x))});return m}
 let syncBaseline={questions:syncItemMap(questions),logs:syncItemMap(logs)};
-function loadSyncQueue(){try{return JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY))||{questions:{upsert:[],deleted:[]},logs:{upsert:[],deleted:[]}}}catch{return {questions:{upsert:[],deleted:[]},logs:{upsert:[],deleted:[]}}}}
+function loadSyncQueue(){
+ const empty=()=>({questions:{upsert:[],deleted:[]},logs:{upsert:[],deleted:[]}});
+ try{
+  const raw=JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY)||"null");
+  const base=raw&&typeof raw==="object"?raw:{};
+  const normalized=empty();
+  ["questions","logs"].forEach(name=>{
+   const part=base[name]&&typeof base[name]==="object"?base[name]:{};
+   normalized[name].upsert=Array.isArray(part.upsert)?part.upsert.filter(x=>x!==null&&x!==undefined).map(String):[];
+   normalized[name].deleted=Array.isArray(part.deleted)?part.deleted.filter(x=>x!==null&&x!==undefined).map(String):[];
+  });
+  return normalized;
+ }catch(error){
+  console.warn("同期キューを初期化しました:",error);
+  return empty();
+ }
+}
 function saveSyncQueue(q){localStorage.setItem(SYNC_QUEUE_KEY,JSON.stringify(q))}
 function seedKnownMissingQuestionChanges(){
  const marker="jukenStudy.syncMigration.v1";
