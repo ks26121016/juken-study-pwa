@@ -29,7 +29,7 @@ function isCorrectAnswer(question, submittedAnswer) {
     return expectedItems.length === actualItems.length &&
       expectedItems.every((value, index) => value === actualItems[index]);
   }
-  const normalize = (value) => String(value ?? "").trim().replace(/\\s+/g, "");
+  const normalize = (value) => String(value ?? "").trim().replace(/\s+/g, "");
   return normalize(submittedAnswer) === normalize(expected);
 }
 
@@ -45,15 +45,11 @@ exports.recordCorrectAnswer = onCall({ region: REGION }, async (request) => {
     throw new HttpsError("invalid-argument", "問題IDが不正です。");
   }
 
-  let rootRef;
-  if (familyId) {
-    const memberRef = db.collection("families").doc(familyId).collection("members").doc(uid);
-    const member = await memberRef.get();
-    if (!member.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
-    rootRef = db.collection("families").doc(familyId);
-  } else {
-    rootRef = db.collection("users").doc(uid);
-  }
+  if (!familyId) throw new HttpsError("failed-precondition", "家族共有を設定するとガチャの正解カウントを利用できます。");
+  const memberRef = db.collection("families").doc(familyId).collection("members").doc(uid);
+  const member = await memberRef.get();
+  if (!member.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
+  const rootRef = db.collection("families").doc(familyId);
 
   const questionSnap = await rootRef.collection("questions").doc(questionId).get();
   if (!questionSnap.exists || questionSnap.data()?._deleted === true) {
