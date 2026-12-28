@@ -8,8 +8,9 @@
   "scripts": {
     "serve": "npx firebase-tools emulators:start --config ../firebase.json --only functions,firestore",
     "deploy": "npx firebase-tools deploy --config ../firebase.json --only functions",
-    "lint": "node --check index.js && node check-page.js",
-    "emulators": "npx firebase-tools emulators:start --config ../firebase.json --only auth,firestore,functions --project juken-study-pwa"
+    "lint": "node --check index.js && node --check gacha-logic.js && node --check check-page.js && node check-page.js && npm test",
+    "emulators": "npx firebase-tools emulators:start --config ../firebase.json --only auth,firestore,functions --project juken-study-pwa",
+    "test": "node --test gacha-logic.test.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.2",
