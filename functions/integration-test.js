@@ -108,9 +108,35 @@ async function main() {
   });
   assert.equal(duplicateCorrectAnswer.correct, true);
   assert.equal(duplicateCorrectAnswer.progressCounted, false,
-    "the same question may advance family progress only once per UTC day");
+    "the same question may advance family progress only once per Japan-local day");
   answerState = (await db.doc(`families/${familyId}/gachaState/current`).get()).data();
   assert.equal(answerState.correctProgress, 1, "duplicate correct answers must not inflate progress");
+
+  for (let n = 2; n <= 5; n++) {
+    const questionId = `question_test_${n}`;
+    const answer = `答${n}`;
+    await db.doc(`families/${familyId}/questions/${questionId}`).set({
+      questionType: "word", answer, question: `テスト問題 ${n}`
+    });
+    const verified = await call("gachaVerifyLearningAnswer", auth.idToken, {
+      familyId, requestId: request(`correct_answer_${n}_verify_123`),
+      questionId, submittedAnswer: answer
+    });
+    assert.equal(verified.correct, true);
+    assert.equal(verified.progressCounted, true);
+    assert.equal(verified.ticketsAwarded, n === 5 ? 1 : 0);
+  }
+  answerState = (await db.doc(`families/${familyId}/gachaState/current`).get()).data();
+  assert.equal(answerState.correctProgress, 0, "five correct answers reset progress to zero");
+  assert.equal(answerState.correctAnswersTotal, 5, "all five unique correct answers are counted");
+  assert.equal(answerState.tickets, 1, "five verified correct answers award exactly one ticket");
+
+  const earnedTicketDraw = await call("gachaDraw", auth.idToken, {
+    familyId, requestId: request("earned_ticket_draw_12345")
+  });
+  assert.ok(earnedTicketDraw.characterId, "the earned ticket can be used for a draw");
+  answerState = (await db.doc(`families/${familyId}/gachaState/current`).get()).data();
+  assert.equal(answerState.tickets, 0, "earned ticket is consumed by the draw");
 
   const secondTicket = await call("gachaAdjust", auth.idToken, {
     familyId, requestId: request("second_ticket_adjust_123"), kind: "tickets", delta: 1,
@@ -129,12 +155,12 @@ async function main() {
 
   const finalState = (await db.doc(`families/${familyId}/gachaState/current`).get()).data();
   assert.equal(finalState.tickets, 0, "concurrent draws must not overdraw tickets");
-  assert.equal(finalState.drawCount, 2, "only one concurrent draw may increment draw count");
+  assert.equal(finalState.drawCount, 3, "only one concurrent draw may increment draw count");
 
   const events = await db.collection(`families/${familyId}/gachaEvents`).get();
-  assert.equal(events.size, 7, "two adjustments, two draws and three answer events must be stored");
+  assert.equal(events.size, 11, "two adjustments, three draws and six answer events must be stored");
 
-  console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, empty balance rejection, concurrent draw protection, server-side answer verification, answer idempotency, state and event persistence.");
+  console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, empty balance rejection, concurrent draw protection, server-side answer verification, five-correct-answer ticket awards, duplicate-answer protection, state and event persistence.");
   await app.delete();
 }
 
