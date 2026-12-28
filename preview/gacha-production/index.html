@@ -20,7 +20,7 @@
 <div id="game" class="hidden">
 <section class="panel">
 <div class="row"><div><div class="muted">チケット</div><div class="big">🎟️ <span id="tickets">0</span> 枚</div></div><div style="text-align:right"><div class="muted">ポイント</div><div class="points">⭐ <span id="points">0</span> pt</div></div></div>
-<div class="muted" style="margin-top:10px">累計抽選 <b id="count">0</b> 回 ／ 50回目はSR以上確定</div>
+<div class="muted" style="margin-top:10px">累計抽選 <b id="count">0</b> 回 ／ 50回目はSR以上確定</div><div class="muted" style="margin-top:6px">次のチケットまで <b id="correctProgress">0 / 5</b> 問正解</div>
 </section>
 <section class="panel">
 <div class="result"><div class="char" id="emoji">🎁</div><b id="result">チケットを使ってガチャを引こう</b><div class="muted" id="rarity"></div></div>
@@ -36,7 +36,7 @@
 </section>
 <section class="panel"><b>🕘 操作履歴</b><div id="history" class="list muted" style="margin-top:8px">履歴はありません。</div></section>
 </div>
-<section class="panel warn"><b>開発テスト中</b><p class="muted">このページは本番Firebaseへの接続テスト用です。学習問題・学習ログには接続しません。チケットは現時点では保護者が手動付与します。正解数との自動連携は未実装です。</p></section>
+<section class="panel warn"><b>開発テスト中</b><p class="muted">このページは本番Firebaseへの接続テスト用です。学習問題・学習ログには接続しません。チケットは家族共有の問題で正解5問ごとに自動付与されます。学習記録との連携は開発テスト中です。</p></section>
 </main>
 <script>
 const firebaseConfig={apiKey:"AIzaSyBVgvdYax4oIlkGwd5O509fc5scSHP7tfw",authDomain:"juken-study-pwa.firebaseapp.com",projectId:"juken-study-pwa",storageBucket:"juken-study-pwa.firebasestorage.app",messagingSenderId:"774504717532",appId:"1:774504717532:web:517720cbf5260970a5e819",measurementId:"G-E4E2YHYKV3"};
@@ -48,7 +48,7 @@ function status(msg,error=false){$("status").textContent=msg;$("status").style.c
 function clearSubs(){unsubs.forEach(fn=>fn());unsubs=[]}
 function requestId(){return crypto.randomUUID()}
 function render(){
- $("tickets").textContent=state.tickets||0;$("points").textContent=state.points||0;$("count").textContent=state.drawCount||0;
+ $("tickets").textContent=state.tickets||0;$("points").textContent=state.points||0;$("count").textContent=state.drawCount||0;$("correctProgress").textContent=(state.correctProgress||0)+" / 5";
  $("draw").disabled=busy||!(state.tickets>0);
  $("collection").innerHTML=characters.map(c=>{const got=(state.owned||[]).includes(c[0]);return "<div>"+(got?c[2]+" "+c[1]+" · "+c[3]:"🔒 ？？？ · 未獲得")+"</div>"}).join("");
 }
