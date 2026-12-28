@@ -113,8 +113,7 @@ function validQuestionId(value) {
 }
 
 // Server-verifies a submitted answer against the family-owned question document.
-// This records a trusted correctness event but deliberately does not award tickets
-// until the family reward policy is explicitly configured.
+// Trusted correct answers advance the family reward counter; every five award one ticket.
 exports.gachaVerifyLearningAnswer = onCall({ region: REGION, maxInstances: 10 }, async request => {
   const familyId = request.data?.familyId;
   const requestId = request.data?.requestId;
