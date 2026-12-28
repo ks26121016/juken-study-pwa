@@ -33,11 +33,24 @@ async function main() {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ email: "gacha-emulator@example.test", password: "test-password-123", returnSecureToken: true })
   });
+  const outsider = await json(`${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "gacha-outsider@example.test", password: "test-password-123", returnSecureToken: true })
+  });
   const app = initializeApp({ projectId });
   const db = getFirestore(app);
   await db.doc(`families/${familyId}/members/${auth.localId}`).set({
     uid: auth.localId, role: "owner", email: auth.email
   });
+
+  await assert.rejects(
+    call("gachaAdjust", outsider.idToken, {
+      familyId, requestId: request("outsider_adjust_123456"), kind: "tickets", delta: 5,
+      reason: "保護者による追加", memo: "must be denied"
+    }),
+    /permission-denied|権限|denied/i,
+    "non-members must not adjust family balances"
+  );
 
   const adjustId = request("adjust_once_123456");
   const firstAdjust = await call("gachaAdjust", auth.idToken, {
@@ -63,7 +76,7 @@ async function main() {
   const events = await db.collection(`families/${familyId}/gachaEvents`).get();
   assert.equal(events.size, 2, "one adjustment and one draw event must be stored");
 
-  console.log("Firebase emulator integration tests passed: adjustment idempotency, draw idempotency, ticket consumption, state and event persistence.");
+  console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, state and event persistence.");
   await app.delete();
 }
 
