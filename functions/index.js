@@ -155,14 +155,14 @@ exports.gachaVerifyLearningAnswer = onCall({ region: REGION, maxInstances: 10 },
     } else {
       fail("failed-precondition", "この回答形式はまだ検証できません。");
     }
+    const state = stateRef(familyId);
+    const stateSnap = correct ? await tx.get(state) : null;
     const result = { verified: true, correct, questionId };
     tx.create(event, {
       type: "learning_answer", actorUid: uid, questionId, correct,
       createdAt: FieldValue.serverTimestamp(), result
     });
     if (correct) {
-      const state = stateRef(familyId);
-      const stateSnap = await tx.get(state);
       const current = stateSnap.exists ? stateSnap.data() : emptyState();
       const progress = Number.isSafeInteger(current.correctProgress) ? current.correctProgress : 0;
       tx.set(state, {
