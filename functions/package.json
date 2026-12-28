@@ -8,7 +8,8 @@
   "scripts": {
     "serve": "firebase emulators:start --only functions,firestore",
     "deploy": "firebase deploy --only functions",
-    "lint": "node --check index.js && node check-page.js"
+    "lint": "node --check index.js && node check-page.js",
+    "emulators": "firebase emulators:start --only auth,firestore,functions --project juken-study-pwa"
   },
   "dependencies": {
     "firebase-admin": "^13.0.2",
