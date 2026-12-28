@@ -156,7 +156,7 @@ exports.gachaVerifyLearningAnswer = onCall({ region: REGION, maxInstances: 10 },
       fail("failed-precondition", "この回答形式はまだ検証できません。");
     }
     const state = stateRef(familyId);
-    const dayKey = new Date().toISOString().slice(0, 10);
+    const dayKey = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const claimId = crypto.createHash("sha256").update(`${questionId}:${dayKey}`).digest("hex");
     const claim = db.doc(`families/${familyId}/gachaLearningClaims/${claimId}`);
     const [stateSnap, claimSnap] = correct
