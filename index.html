@@ -1490,7 +1490,7 @@ let answeredCurrent=false;async function markAnswer(correct,submittedAnswer=""){
  if(firebaseAuth.currentUser&&currentFamilyId()){
   try{
    const verify=firebaseFunctions.httpsCallable("gachaVerifyLearningAnswer");
-   const verified=await verify({familyId:currentFamilyId(),requestId:uid()+uid(),questionId:String(q.id),submittedAnswer:String(submittedAnswer??"")});
+   const verified=await verify({familyId:currentFamilyId(),requestId:uid()+crypto.randomUUID().replace(/-/g,""),questionId:String(q.id),submittedAnswer:String(submittedAnswer??"")});
    if(verified.data&&verified.data.verified)correct=!!verified.data.correct;
    const cloudStatus=document.getElementById("firebaseCloudStatus");
    if(cloudStatus&&verified.data?.ticketsAwarded>0)cloudStatus.textContent="正解5問達成！ガチャチケット "+verified.data.ticketsAwarded+" 枚を獲得しました。";
