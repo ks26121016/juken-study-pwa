@@ -104,6 +104,77 @@ exports.gachaDraw = onCall({ region: REGION, maxInstances: 10 }, async request =
   });
 });
 
+
+function normalizeAnswer(value) {
+  return String(value ?? "").trim().replace(/\\s+/g, "");
+}
+function validQuestionId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 128 && /^[A-Za-z0-9_-]+$/.test(value);
+}
+
+// Server-verifies a submitted answer against the family-owned question document.
+// This records a trusted correctness event but deliberately does not award tickets
+// until the family reward policy is explicitly configured.
+exports.gachaVerifyLearningAnswer = onCall({ region: REGION, maxInstances: 10 }, async request => {
+  const familyId = request.data?.familyId;
+  const requestId = request.data?.requestId;
+  const questionId = request.data?.questionId;
+  const submittedAnswer = request.data?.submittedAnswer;
+  const { uid, memberRef } = familyMemberContext(request, familyId);
+  if (!validId(requestId)) fail("invalid-argument", "回答記録IDが正しくありません。");
+  if (!validQuestionId(questionId)) fail("invalid-argument", "問題IDが正しくありません。");
+  if (typeof submittedAnswer !== "string" || submittedAnswer.length > 2000) {
+    fail("invalid-argument", "回答内容が正しくありません。");
+  }
+
+  const question = db.doc(`families/${familyId}/questions/${questionId}`);
+  const event = eventRef(familyId, requestId);
+  return db.runTransaction(async tx => {
+    const [memberSnap, eventSnap, questionSnap] = await Promise.all([
+      tx.get(memberRef), tx.get(event), tx.get(question)
+    ]);
+    assertFamilyMember(memberSnap);
+    if (eventSnap.exists) return eventSnap.get("result");
+    if (!questionSnap.exists || questionSnap.get("_deleted") === true) {
+      fail("not-found", "問題が見つかりません。");
+    }
+    const data = questionSnap.data();
+    const type = data.questionType || data.question_type || "word";
+    const expected = String(data.answer ?? "");
+    let correct = false;
+    if (type === "multi_choice") {
+      const expectedSet = expected.split("|").map(normalizeAnswer).filter(Boolean).sort();
+      const submittedSet = submittedAnswer.split("|").map(normalizeAnswer).filter(Boolean).sort();
+      correct = expectedSet.length > 0 &&
+        expectedSet.length === submittedSet.length &&
+        expectedSet.every((value, index) => value === submittedSet[index]);
+    } else if (type === "choice") {
+      correct = normalizeAnswer(submittedAnswer) === normalizeAnswer(expected);
+    } else if (type === "word") {
+      correct = normalizeAnswer(submittedAnswer) === normalizeAnswer(expected);
+    } else {
+      fail("failed-precondition", "この回答形式はまだ検証できません。");
+    }
+    const result = { verified: true, correct, questionId };
+    tx.create(event, {
+      type: "learning_answer", actorUid: uid, questionId, correct,
+      createdAt: FieldValue.serverTimestamp(), result
+    });
+    if (correct) {
+      const state = stateRef(familyId);
+      const stateSnap = await tx.get(state);
+      const current = stateSnap.exists ? stateSnap.data() : emptyState();
+      const progress = Number.isSafeInteger(current.correctProgress) ? current.correctProgress : 0;
+      tx.set(state, {
+        ...emptyState(), ...current,
+        correctProgress: progress + 1,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    }
+    return result;
+  });
+});
+
 exports.gachaAdjust = onCall({ region: REGION, maxInstances: 5 }, async request => {
   const familyId = request.data?.familyId;
   const requestId = request.data?.requestId;
