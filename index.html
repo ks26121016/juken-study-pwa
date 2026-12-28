@@ -1337,7 +1337,7 @@ function returnToQuizSetup(){
  document.getElementById('quizMeta').textContent='出題条件を選んでください。';
  window.scrollTo({top:0,behavior:'smooth'});
 }
-function startQuiz(subject,scope){showTab('quiz');document.getElementById('quizSetup').classList.remove('hide');document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');setQuizSubjects([subject]);document.getElementById('quizScope').value=scope;renderQuizSessionFilters(true)}
+function startQuiz(subject,scope){questionPreviewMode=false;showTab('quiz');document.getElementById('quizSetup').classList.remove('hide');document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');setQuizSubjects([subject]);document.getElementById('quizScope').value=scope;renderQuizSessionFilters(true)}
 let lastQuizConditions=null;
 function startReviewFromLastSession(){
  if(!lastQuizConditions){startQuiz('すべて','review');return}
@@ -1357,6 +1357,7 @@ function startReviewFromLastSession(){
 function startSingleQuestionTest(id){const q=questions.find(x=>String(x.id)===String(id));if(!q)return;questionPreviewMode=true;quizItems=[q];quizIndex=0;quizCorrect=0;document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showTab('quiz');showQuestion();}
 function returnFromSingleQuestionTest(){questionPreviewMode=false;document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');showTab('manage');}
 function beginQuiz(){
+ questionPreviewMode=false;
  const grade=document.getElementById('quizGrade').value,topic=document.getElementById('quizTopic').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;
  const checks=[...document.querySelectorAll('.quiz-session-check')],selected=checks.filter(x=>x.checked).map(x=>x.value),allSessions=checks.length===0||selected.length===checks.length;
  if(checks.length&&selected.length===0){alert('出題する回を1つ以上選択してください。');return}
