@@ -48,3 +48,5 @@ jobs:
 # Rebuild Pages after updating the main app home navigation.
 
 # Republish updated main home layout.
+
+# Trigger Pages deployment with the latest main application.
