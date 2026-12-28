@@ -12,6 +12,19 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == userId;
     }
 
+    // Gacha production data is isolated from questions/logs.
+    // Clients may observe family gacha state and event history, but only
+    // trusted Cloud Functions (Admin SDK) may write these documents.
+    match /families/{familyId}/gachaState/{documentId} {
+      allow read: if isFamilyMember(familyId);
+      allow write: if false;
+    }
+
+    match /families/{familyId}/gachaEvents/{eventId} {
+      allow read: if isFamilyMember(familyId);
+      allow write: if false;
+    }
+
     match /families/{familyId} {
       allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
       allow read: if isFamilyMember(familyId) ||
