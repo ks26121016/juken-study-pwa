@@ -46,3 +46,5 @@ jobs:
         uses: actions/deploy-pages@v4
 
 # Rebuild Pages after updating the main app home navigation.
+
+# Republish updated main home layout.
