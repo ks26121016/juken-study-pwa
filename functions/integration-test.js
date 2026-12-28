@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { initializeApp, applicationDefault } = require("firebase-admin/app");
+const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
 
 const projectId = process.env.GCLOUD_PROJECT || "demo-juken-study-pwa";
@@ -79,10 +79,29 @@ async function main() {
     "draw must fail when no tickets remain"
   );
 
-  const events = await db.collection(`families/${familyId}/gachaEvents`).get();
-  assert.equal(events.size, 2, "one adjustment and one draw event must be stored");
+  const secondTicket = await call("gachaAdjust", auth.idToken, {
+    familyId, requestId: request("second_ticket_adjust_123"), kind: "tickets", delta: 1,
+    reason: "保護者による追加", memo: "concurrency test"
+  });
+  assert.equal(secondTicket.after, 1);
 
-  console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, empty balance rejection, state and event persistence.");
+  const concurrent = await Promise.allSettled([
+    call("gachaDraw", auth.idToken, { familyId, requestId: request("parallel_draw_request_1") }),
+    call("gachaDraw", auth.idToken, { familyId, requestId: request("parallel_draw_request_2") })
+  ]);
+  assert.equal(concurrent.filter(x => x.status === "fulfilled").length, 1,
+    "only one of two concurrent draws may consume the single ticket");
+  assert.equal(concurrent.filter(x => x.status === "rejected").length, 1,
+    "the other concurrent draw must be rejected");
+
+  const finalState = (await db.doc(`families/${familyId}/gachaState/current`).get()).data();
+  assert.equal(finalState.tickets, 0, "concurrent draws must not overdraw tickets");
+  assert.equal(finalState.drawCount, 2, "only one concurrent draw may increment draw count");
+
+  const events = await db.collection(`families/${familyId}/gachaEvents`).get();
+  assert.equal(events.size, 4, "two adjustments and two successful draws must be stored");
+
+  console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, empty balance rejection, concurrent draw protection, state and event persistence.");
   await app.delete();
 }
 
