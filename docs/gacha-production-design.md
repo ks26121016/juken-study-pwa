@@ -47,3 +47,12 @@
 - キャラクター図鑑・抽選確率・50回目SR以上確定などの最終仕様。
 - 保護者2アカウントの両方にポイント調整権限を与えるか（現行の家族メンバー構成から判断）。
 - Cloud Functionsを利用するためのFirebaseプロジェクト課金プランとデプロイ権限。
+
+## 本番デプロイの安全ゲート（準備済み・未実行）
+- `.github/workflows/deploy-gacha-functions-production.yml` は `workflow_dispatch` 専用。通常のpushではデプロイしない。
+- 実行には入力 `confirm_production_deploy=true` が必要。
+- GitHubのEnvironment `firebase-production` に承認者による必須レビューを設定すること。
+- 同EnvironmentのSecret `FIREBASE_SERVICE_ACCOUNT_JSON` に、対象Firebaseプロジェクトへの必要最小限の権限を持つサービスアカウントJSONを登録すること。
+- Firebaseプロジェクト `juken-study-pwa` がCloud Functionsを利用できる課金プラン（通常Blaze）であることをFirebase Consoleで確認すること。
+- このワークフローはCloud Functionsのみをデプロイし、FirestoreルールやHosting/Pagesは変更しない。
+- ワークフローを追加しただけではデプロイされない。課金条件・権限・本番テストの確認が終わるまで実行しない。
