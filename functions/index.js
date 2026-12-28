@@ -161,7 +161,7 @@ exports.adjustCollectionPoints = onCall({ region: REGION }, async (request) => {
   const memberSnap = await memberRef.get();
   if (!memberSnap.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
   const role = String(memberSnap.data()?.role || "");
-  if (!["owner", "member", "parent", "guardian"].includes(role)) {
+  if (!["owner", "parent", "guardian"].includes(role)) {
     throw new HttpsError("permission-denied", "ポイント調整は保護者アカウントのみ実行できます。");
   }
 

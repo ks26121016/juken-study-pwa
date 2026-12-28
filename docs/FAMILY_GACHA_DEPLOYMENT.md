@@ -79,7 +79,7 @@ http://PCのローカルIP:8000/?emulator=1
 ```bash
 firebase login
 firebase use juken-study-pwa
-firebase deploy --only functions:recordCorrectAnswer,functions:drawGacha
+firebase deploy --only functions:recordCorrectAnswer,functions:drawGacha,functions:adjustCollectionPoints
 firebase deploy --only firestore:rules
 ```
 
@@ -97,6 +97,8 @@ FunctionsとFirestore Rulesは別々にデプロイし、各コマンドの結�
 - [ ] 抽選時にチケットが1枚だけ減り、履歴と図鑑が更新される
 - [ ] 同一カードの2枚目以降は所定ポイントが加算される
 - [ ] 50回目の抽選でSR以上が確定する
+- [ ] owner と member の両方の保護者アカウントでポイント調整できる
+- [ ] 非家族メンバー・未ログインユーザーのポイント調整が拒否される
 - [ ] PCとスマートフォンの両方で図鑑・履歴・結果画像が表示される
 
 ## 未対応・注意事項
