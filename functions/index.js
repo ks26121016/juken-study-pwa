@@ -106,7 +106,7 @@ exports.gachaDraw = onCall({ region: REGION, maxInstances: 10 }, async request =
 
 
 function normalizeAnswer(value) {
-  return String(value ?? "").trim().replace(/\\s+/g, "");
+  return String(value ?? "").trim().replace(/[\s　]+/g, "");
 }
 function validQuestionId(value) {
   return typeof value === "string" && value.length > 0 && value.length <= 128 && /^[A-Za-z0-9_-]+$/.test(value);
