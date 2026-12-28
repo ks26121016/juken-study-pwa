@@ -1366,7 +1366,20 @@ function startReviewFromLastSession(){
 }
 let singleQuestionReturnPosition=null;
 function startSingleQuestionTest(id){const q=questions.find(x=>String(x.id)===String(id));if(!q)return;const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===String(id));singleQuestionReturnPosition={id:String(id),scrollY:window.scrollY,rowTop:row?row.getBoundingClientRect().top:null};questionPreviewMode=true;quizItems=[q];quizIndex=0;quizCorrect=0;document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showTab('quiz');showQuestion();}
-function returnFromSingleQuestionTest(){const saved=singleQuestionReturnPosition;questionPreviewMode=false;document.getElementById('quizArea').classList.add('hide');document.getElementById('quizResult').classList.add('hide');showTab('manage');if(saved){requestAnimationFrame(()=>{const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===saved.id);if(row&&saved.rowTop!==null){const delta=row.getBoundingClientRect().top-saved.rowTop;window.scrollBy(0,delta);}else{window.scrollTo(0,saved.scrollY);}singleQuestionReturnPosition=null;});}}
+function returnFromSingleQuestionTest(){
+ // 個別診断の終了時は問題管理一覧へ戻す。編集画面は再表示しない。
+ const saved=singleQuestionReturnPosition;
+ singleQuestionReturnPosition=null;
+ questionPreviewMode=false;
+ document.getElementById('quizArea').classList.add('hide');
+ document.getElementById('quizResult').classList.add('hide');
+ document.getElementById('quizSetup').classList.remove('hide');
+ showTab('manage');
+ // showTab('manage') が一覧を再描画した後、一覧のスクロール位置だけを復元する。
+ if(saved){
+  requestAnimationFrame(()=>window.scrollTo({top:Math.max(0,Number(saved.scrollY)||0),left:0,behavior:'auto'}));
+ }
+}
 function beginQuiz(){
  questionPreviewMode=false;
  const grade=document.getElementById('quizGrade').value,topic=document.getElementById('quizTopic').value,scope=document.getElementById('quizScope').value,count=document.getElementById('quizCount').value;
