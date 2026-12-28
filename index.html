@@ -285,7 +285,7 @@
 <div id="feedbackPanel" class="hide"><div id="feedbackResult" style="font-size:22px;font-weight:800;margin-bottom:10px"></div><div class="answer" id="qAnswer"></div><div class="muted" id="qExplanation"></div><button class="btn" id="nextQuestionBtn" style="margin-top:16px" onclick="nextQuestion()">次の問題へ</button></div>
 </div>
 <div id="quizResult" class="card hide" style="margin-top:14px"><h2>演習終了</h2><div class="stat" id="resultScore">0 / 0</div><p id="resultText" class="muted"></p><button class="btn" onclick="startReviewFromLastSession()">間違えた問題を復習</button> <button class="btn secondary" onclick="returnToQuizSetup()">出題条件を再選択</button></div>
-<div id="singleQuestionResult" class="card hide" style="margin-top:14px;text-align:center;padding:24px"><h2 style="margin-top:0">個別演習 終了</h2><p class="muted">この問題の診断が終了しました。</p><div class="stat" id="singleResultScore">0 / 1</div><p id="singleResultText" class="muted">個別演習の結果です。学習記録には保存されていません。</p><button type="button" class="btn" style="width:100%;min-height:52px;font-size:17px" onclick="returnFromSingleQuestionTest()">問題管理に戻る</button></div>
+<div id="singleQuestionResult" class="card hide" style="margin-top:14px;text-align:center;padding:24px"><h2 style="margin-top:0">個別演習 終了</h2><p class="muted">この問題の診断が終了しました。</p><div class="stat" id="singleResultScore">0 / 1</div><p id="singleResultText" class="muted">個別演習の結果です。学習記録には保存されていません。</p><div class="grid" style="margin-top:12px"><button type="button" class="btn" id="singleResultReturnBtn" style="width:100%;min-height:52px;font-size:17px" onclick="returnFromSingleQuestionTest()">問題管理に戻る</button><button type="button" class="btn secondary hide" id="singleResultEditBtn" style="width:100%;min-height:52px;font-size:17px" onclick="returnToQuestionEditor()">編集画面に戻る</button></div></div>
 </section>
 <section id="manage" class="panel">
 <div class="between"><div><h1 style="font-size:22px;margin:0">問題管理</h1><div class="muted">問題を追加・編集・削除できます。</div></div><button class="btn" onclick="newQuestion()">＋ 問題追加</button></div>
@@ -299,7 +299,7 @@
 <div class="field" id="optionsField"><label>選択肢（選択問題の場合・1行に1つ）</label><textarea id="fOptions" placeholder="選択肢を1行に1つずつ入力"></textarea></div>
 <div class="field"><label>正解</label><textarea id="fAnswer" placeholder="例：電解質"></textarea></div>
 <div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
-<div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
+<div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" id="editorIndividualPracticeBtn" type="button" onclick="startEditorQuestionTest()">この問題を個別演習</button><button class="btn ghost" onclick="closeEditor()">キャンセル</button></div>
 </div>
 <div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><div class="question-filter-pair"><label>回答形式<select id="filterQuestionType" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="word">単語・記述</option><option value="choice">選択問題</option><option value="multi_choice">複数選択</option></select></label><label>学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
 <div class="question-bulk-delete card">
@@ -1366,18 +1366,55 @@ function startReviewFromLastSession(){
  renderQuizTopicFilter();document.getElementById('quizTopic').value=lastQuizConditions.topic||'all';
 }
 let singleQuestionReturnPosition=null;
-function startSingleQuestionTest(id){const q=questions.find(x=>String(x.id)===String(id));if(!q)return;const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===String(id));singleQuestionReturnPosition={id:String(id),scrollY:window.scrollY,rowTop:row?row.getBoundingClientRect().top:null};questionPreviewMode=true;quizItems=[q];quizIndex=0;quizCorrect=0;document.getElementById('quizSetup').classList.add('hide');document.getElementById('quizResult').classList.add('hide');document.getElementById('singleQuestionResult').classList.add('hide');document.getElementById('quizArea').classList.remove('hide');showTab('quiz');showQuestion();}
-function returnFromSingleQuestionTest(){
- // 個別演習専用の終了画面から、編集画面を開かず問題管理一覧へ戻る。
- const saved=singleQuestionReturnPosition;
- singleQuestionReturnPosition=null;
+function launchSingleQuestionTest(q,origin='list'){
+ if(!q)return;
+ const row=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>String(el.dataset.editSlot)===String(q.id));
+ singleQuestionReturnPosition={id:String(q.id),origin,scrollY:window.scrollY,rowTop:row?row.getBoundingClientRect().top:null};
+ questionPreviewMode=true;quizItems=[q];quizIndex=0;quizCorrect=0;
+ document.getElementById('quizSetup').classList.add('hide');
+ document.getElementById('quizResult').classList.add('hide');
+ document.getElementById('singleQuestionResult').classList.add('hide');
+ document.getElementById('quizArea').classList.remove('hide');
+ document.getElementById('singleResultEditBtn').classList.toggle('hide',origin!=='editor');
+ showTab('quiz');showQuestion();
+}
+function startSingleQuestionTest(id){const q=questions.find(x=>String(x.id)===String(id));if(!q)return;launchSingleQuestionTest(q,'list');}
+function startEditorQuestionTest(){
+ const id=document.getElementById('editId').value;
+ const saved=questions.find(x=>String(x.id)===String(id));
+ if(!saved){alert('保存済みの問題を編集しているときだけ個別演習を開始できます。');return}
+ const type=document.getElementById('fQuestionType').value;
+ const draft={...saved,subject:document.getElementById('fSubject').value,grade:document.getElementById('fGrade').value,session:normalizeSessionLabel(document.getElementById('fSession').value),topic:document.getElementById('fTopic').value.trim(),questionType:type,options:(type==='choice'||type==='multi_choice')?document.getElementById('fOptions').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean):[],question:document.getElementById('fQuestion').value.trim(),answer:document.getElementById('fAnswer').value.trim(),explanation:document.getElementById('fExplanation').value.trim()};
+ if(!draft.question||!draft.answer){alert('問題文と正解を入力してください。');return}
+ const answers=type==='multi_choice'?draft.answer.split('|').map(x=>x.trim()).filter(Boolean):[draft.answer];
+ if((type==='choice'||type==='multi_choice')&&(draft.options.length<2||answers.some(x=>!draft.options.includes(x)))){alert('選択肢と正解を確認してください。');return}
+ // 編集フォームの未保存内容を一時的に出題し、問題データや編集DOMは変更しない。
+ launchSingleQuestionTest(draft,'editor');
+}
+function clearSingleQuestionTestScreens(){
  questionPreviewMode=false;
  document.getElementById('quizArea').classList.add('hide');
  document.getElementById('quizResult').classList.add('hide');
  document.getElementById('singleQuestionResult').classList.add('hide');
  document.getElementById('quizSetup').classList.remove('hide');
+}
+function returnFromSingleQuestionTest(){
+ const saved=singleQuestionReturnPosition;
+ singleQuestionReturnPosition=null;
+ clearSingleQuestionTestScreens();
  showTab('manage');
  if(saved)requestAnimationFrame(()=>window.scrollTo({top:Math.max(0,Number(saved.scrollY)||0),left:0,behavior:'auto'}));
+}
+function returnToQuestionEditor(){
+ const saved=singleQuestionReturnPosition;
+ if(!saved||saved.origin!=='editor')return;
+ singleQuestionReturnPosition=null;
+ clearSingleQuestionTestScreens();
+ // 一覧を再描画せず、編集DOMと未保存入力をそのまま保持する。
+ document.getElementById('firebaseAuthPanel')?.classList.remove('hide');
+ document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id==='manage'));
+ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab==='manage'));
+ requestAnimationFrame(()=>window.scrollTo({top:Math.max(0,Number(saved.scrollY)||0),left:0,behavior:'auto'}));
 }
 function beginQuiz(){
  questionPreviewMode=false;
