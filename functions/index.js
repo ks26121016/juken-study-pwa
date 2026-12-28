@@ -163,21 +163,31 @@ exports.gachaVerifyLearningAnswer = onCall({ region: REGION, maxInstances: 10 },
       ? await Promise.all([tx.get(state), tx.get(claim)])
       : [null, null];
     const alreadyClaimed = correct && claimSnap.exists;
-    const result = { verified: true, correct, questionId, progressCounted: correct && !alreadyClaimed };
+    const current = stateSnap?.exists ? stateSnap.data() : emptyState();
+    const progress = Number.isSafeInteger(current.correctProgress) ? current.correctProgress : 0;
+    const nextProgress = correct && !alreadyClaimed ? progress + 1 : progress;
+    const ticketsAwarded = correct && !alreadyClaimed ? Math.floor(nextProgress / 5) : 0;
+    const remainingProgress = nextProgress % 5;
+    const result = {
+      verified: true, correct, questionId,
+      progressCounted: correct && !alreadyClaimed,
+      ticketsAwarded,
+      progressToNextTicket: remainingProgress
+    };
     tx.create(event, {
       type: "learning_answer", actorUid: uid, questionId, correct,
-      progressCounted: result.progressCounted,
+      progressCounted: result.progressCounted, ticketsAwarded,
       createdAt: FieldValue.serverTimestamp(), result
     });
     if (correct && !alreadyClaimed) {
-      const current = stateSnap.exists ? stateSnap.data() : emptyState();
-      const progress = Number.isSafeInteger(current.correctProgress) ? current.correctProgress : 0;
       tx.create(claim, {
         questionId, dayKey, firstActorUid: uid, createdAt: FieldValue.serverTimestamp()
       });
       tx.set(state, {
         ...emptyState(), ...current,
-        correctProgress: progress + 1,
+        correctProgress: remainingProgress,
+        correctAnswersTotal: (Number.isSafeInteger(current.correctAnswersTotal) ? current.correctAnswersTotal : 0) + 1,
+        tickets: (Number.isSafeInteger(current.tickets) ? current.tickets : 0) + ticketsAwarded,
         updatedAt: FieldValue.serverTimestamp()
       });
     }
