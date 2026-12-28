@@ -1,18 +1,16 @@
-name: Deploy gacha phone preview and main app
+name: Deploy gacha preview and main app
 on:
   push:
     branches:
+      - main
       - preview/gacha-phone-demo
-    paths:
-      - 'preview/gacha/**'
-      - '.github/workflows/gacha-preview-pages.yml'
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
-  group: gacha-phone-preview
+  group: github-pages
   cancel-in-progress: true
 jobs:
   deploy:
@@ -21,22 +19,27 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
       - name: Checkout main app
         uses: actions/checkout@v4
         with:
           ref: main
           path: main-app
-      - name: Prepare preview site
+      - name: Checkout gacha preview
+        uses: actions/checkout@v4
+        with:
+          ref: preview/gacha-phone-demo
+          path: gacha-preview
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Prepare site
         run: |
           mkdir -p _site
           cp -R main-app/. _site/
           mkdir -p _site/preview/gacha
-          cp -R preview/gacha/. _site/preview/gacha/
+          cp -R gacha-preview/preview/gacha/. _site/preview/gacha/
           touch _site/.nojekyll
+          test -s _site/index.html
+          test -s _site/preview/gacha/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -44,11 +47,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-# Rebuild Pages after updating the main app home navigation.
-
-# Republish updated main home layout.
-
-# Trigger Pages deployment with the latest main application.
-
-# Publish the latest compact excluded-question switch from main.
