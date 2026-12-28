@@ -1,0 +1,73 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { initializeApp, applicationDefault } = require("firebase-admin/app");
+const { getFirestore } = require("firebase-admin/firestore");
+
+const projectId = process.env.GCLOUD_PROJECT || "demo-juken-study-pwa";
+const authHost = "http://127.0.0.1:9099";
+const functionsHost = "http://127.0.0.1:5001";
+const familyId = "family_gacha_emulator_test";
+const request = (n) => "request_emulator_test_" + n;
+
+async function json(url, options) {
+  const response = await fetch(url, options);
+  const body = await response.json();
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${JSON.stringify(body)}`);
+  return body;
+}
+
+async function call(name, token, data) {
+  const body = await json(`${functionsHost}/${projectId}/asia-northeast1/${name}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ data })
+  });
+  if (body.error) throw new Error(body.error.message || JSON.stringify(body.error));
+  return body.result;
+}
+
+async function main() {
+  const auth = await json(`${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "gacha-emulator@example.test", password: "test-password-123", returnSecureToken: true })
+  });
+  const app = initializeApp({ projectId });
+  const db = getFirestore(app);
+  await db.doc(`families/${familyId}/members/${auth.localId}`).set({
+    uid: auth.localId, role: "owner", email: auth.email
+  });
+
+  const adjustId = request("adjust_once_123456");
+  const firstAdjust = await call("gachaAdjust", auth.idToken, {
+    familyId, requestId: adjustId, kind: "tickets", delta: 1,
+    reason: "保護者による追加", memo: "emulator test"
+  });
+  const repeatedAdjust = await call("gachaAdjust", auth.idToken, {
+    familyId, requestId: adjustId, kind: "tickets", delta: 1,
+    reason: "保護者による追加", memo: "emulator test"
+  });
+  assert.equal(firstAdjust.after, 1);
+  assert.deepEqual(repeatedAdjust, firstAdjust, "repeated adjustment must be idempotent");
+
+  const drawId = request("draw_once_12345678");
+  const firstDraw = await call("gachaDraw", auth.idToken, { familyId, requestId: drawId });
+  const repeatedDraw = await call("gachaDraw", auth.idToken, { familyId, requestId: drawId });
+  assert.deepEqual(repeatedDraw, firstDraw, "repeated draw must return the original result");
+
+  const state = (await db.doc(`families/${familyId}/gachaState/current`).get()).data();
+  assert.equal(state.tickets, 0, "one ticket must be consumed exactly once");
+  assert.equal(state.drawCount, 1, "draw count must increase exactly once");
+  assert.equal(state.owned.length, 1, "new character must be stored");
+  const events = await db.collection(`families/${familyId}/gachaEvents`).get();
+  assert.equal(events.size, 2, "one adjustment and one draw event must be stored");
+
+  console.log("Firebase emulator integration tests passed: adjustment idempotency, draw idempotency, ticket consumption, state and event persistence.");
+  await app.delete();
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
