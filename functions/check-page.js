@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-const html = fs.readFileSync("preview/gacha-production/index.html", "utf8");
+const html = fs.readFileSync("../preview/gacha-production/index.html", "utf8");
 const blocks = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
   .map(match => match[1])
   .filter(source => source.trim());
