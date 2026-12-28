@@ -158,7 +158,7 @@ async function main() {
   assert.equal(finalState.drawCount, 3, "only one concurrent draw may increment draw count");
 
   const events = await db.collection(`families/${familyId}/gachaEvents`).get();
-  assert.equal(events.size, 11, "two adjustments, three draws and six answer events must be stored");
+  assert.equal(events.size, 12, "two adjustments, three draws and seven answer events must be stored");
 
   console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, empty balance rejection, concurrent draw protection, server-side answer verification, five-correct-answer ticket awards, duplicate-answer protection, state and event persistence.");
   await app.delete();
