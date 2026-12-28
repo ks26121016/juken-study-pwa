@@ -5,6 +5,7 @@ on:
       - gacha-production-dev
     paths:
       - "functions/**"
+      - "index.html"
       - "firebase.json"
       - "firestore.rules"
       - "preview/gacha-production/**"
