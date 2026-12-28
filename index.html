@@ -2053,7 +2053,7 @@ const gachaCatalog = [
  {id:"luna-dragon",name:"ルナドラ",rarity:"SR",title:"月光の守護竜",emoji:"🐉",description:"努力を重ねる人の道を月明かりで照らす。"},
  {id:"solaris",name:"ソラリス",rarity:"SSR",title:"太陽の創世鳥",emoji:"🪽",description:"新しい可能性を世界に生み出す伝説の鳥。"}
 ];
-function japanDayKeyForGacha(){return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
+function japanDayKeyForGacha(){const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));return values.year+"-"+values.month+"-"+values.day;}
 function renderGachaCollection(owned){
  const host=document.getElementById("gachaCollection");if(!host)return;
  const map=new Map(owned.map(x=>[x.id,x]));
