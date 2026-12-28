@@ -156,15 +156,25 @@ exports.gachaVerifyLearningAnswer = onCall({ region: REGION, maxInstances: 10 },
       fail("failed-precondition", "この回答形式はまだ検証できません。");
     }
     const state = stateRef(familyId);
-    const stateSnap = correct ? await tx.get(state) : null;
-    const result = { verified: true, correct, questionId };
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const claimId = crypto.createHash("sha256").update(`${questionId}:${dayKey}`).digest("hex");
+    const claim = db.doc(`families/${familyId}/gachaLearningClaims/${claimId}`);
+    const [stateSnap, claimSnap] = correct
+      ? await Promise.all([tx.get(state), tx.get(claim)])
+      : [null, null];
+    const alreadyClaimed = correct && claimSnap.exists;
+    const result = { verified: true, correct, questionId, progressCounted: correct && !alreadyClaimed };
     tx.create(event, {
       type: "learning_answer", actorUid: uid, questionId, correct,
+      progressCounted: result.progressCounted,
       createdAt: FieldValue.serverTimestamp(), result
     });
-    if (correct) {
+    if (correct && !alreadyClaimed) {
       const current = stateSnap.exists ? stateSnap.data() : emptyState();
       const progress = Number.isSafeInteger(current.correctProgress) ? current.correctProgress : 0;
+      tx.create(claim, {
+        questionId, dayKey, firstActorUid: uid, createdAt: FieldValue.serverTimestamp()
+      });
       tx.set(state, {
         ...emptyState(), ...current,
         correctProgress: progress + 1,
