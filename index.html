@@ -1418,6 +1418,8 @@ function returnFromSingleQuestionTest(){
  const saved=singleQuestionReturnPosition;
  singleQuestionReturnPosition=null;
  clearSingleQuestionTestScreens();
+ // 編集画面から開始した個別演習では、一覧再描画で編集DOMが消えないよう先に定位置へ戻す。
+ if(saved&&saved.origin==='editor')closeEditor();
  showTab('manage');
  if(saved)requestAnimationFrame(()=>window.scrollTo({top:Math.max(0,Number(saved.scrollY)||0),left:0,behavior:'auto'}));
 }
