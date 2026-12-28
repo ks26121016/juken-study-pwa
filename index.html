@@ -235,6 +235,11 @@
  .question-filter-grid .filter-status{grid-column:auto}
 }
 
+/* Prevent accidental double-tap zoom on the family gacha screen.
+   Keep pinch-to-zoom available for accessibility. */
+#gacha{touch-action:manipulation}
+#gacha button,#gacha .gacha-card,#gacha .gacha-result{touch-action:manipulation}
+
 /* Family gacha and original character collection */
 .gacha-hero{background:linear-gradient(135deg,#183b67,#4c6f9d);color:#fff;border-radius:18px;padding:18px;margin-top:14px}
 .gacha-hero .gacha-ticket{font-size:34px;font-weight:850;line-height:1.2}
