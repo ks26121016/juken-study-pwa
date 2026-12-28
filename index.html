@@ -196,6 +196,22 @@
 .question-sort-row select{flex:1 1 120px;min-width:0;padding:9px 10px;border:1px solid #ccd6e1;border-radius:9px;background:#fff;color:var(--ink);font-size:14px}
 .question-sort-row .btn{min-height:40px;padding:8px 13px;white-space:nowrap}
 @media(max-width:600px){.question-sort-row{gap:7px}.question-sort-row select{min-height:42px}.question-sort-row .btn{min-height:42px}}
+
+/* Compact bulk actions; keep all actions in one row on phones */
+.question-bulk-delete{margin:7px 0;padding:9px 11px}
+.question-bulk-head{align-items:center;gap:8px;margin-bottom:6px}
+.question-bulk-head strong{font-size:13px}
+.question-bulk-actions{display:flex;flex-wrap:nowrap;gap:6px;width:100%}
+.question-bulk-actions .btn{flex:1 1 0;min-width:0;min-height:36px;padding:6px 7px;font-size:12px;line-height:1.2;white-space:nowrap}
+.question-bulk-hint{margin-top:5px;font-size:11px}
+.question-sort-row{margin:8px 0 10px;padding:9px 11px;background:#fff;border:1px solid var(--line);border-radius:12px}
+@media(max-width:600px){
+ .question-bulk-delete{padding:8px 9px;margin:6px 0}
+ .question-bulk-actions{gap:5px}
+ .question-bulk-actions .btn{min-height:36px;padding:6px 4px;font-size:11px;letter-spacing:-.03em}
+ .question-bulk-hint{font-size:10px;line-height:1.35}
+ .question-sort-row{margin-top:7px;padding:9px}
+}
 </style>
 </head>
 <body>
@@ -262,16 +278,17 @@
 <div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
 <div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" onclick="closeEditor()">キャンセル</button></div>
 </div>
-<div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-sort-row"><label for="questionSortBy">並び替え</label><select id="questionSortBy" onchange="renderQuestions()"><option value="session">回</option><option value="createdAt">追加日</option><option value="updatedAt">更新日</option></select><button type="button" id="questionSortDirection" class="btn secondary small" onclick="toggleQuestionSortDirection()" aria-label="並び順を切り替え">昇順 ↑</button></div><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label class="filter-status">学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
-<div class="card" style="margin:10px 0;padding:12px">
-<div class="between"><strong>一括削除</strong><span id="selectedQuestionCount" class="muted small">0問選択中</span></div>
-<div class="row" style="margin-top:9px">
-<button class="btn ghost small" onclick="selectVisibleQuestions(true)">表示中をすべて選択</button>
-<button class="btn ghost small" onclick="selectVisibleQuestions(false)">選択解除</button>
-<button class="btn danger small" onclick="deleteSelectedQuestions()">選択した問題を削除</button>
+<div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label class="filter-status">学習状態<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option></select></label></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
+<div class="question-bulk-delete card">
+<div class="between question-bulk-head"><strong>一括削除</strong><span id="selectedQuestionCount" class="muted small">0問選択中</span></div>
+<div class="question-bulk-actions">
+<button class="btn ghost small" onclick="selectVisibleQuestions(true)">表示中を全選択</button>
+<button class="btn secondary small" onclick="selectVisibleQuestions(false)">選択解除</button>
+<button class="btn danger small" onclick="deleteSelectedQuestions()">選択分を削除</button>
 </div>
-<div class="muted small" style="margin-top:7px">検索・科目フィルターで絞り込んでから選択すると、テストデータだけをまとめて削除できます。</div>
+<div class="muted small question-bulk-hint">検索・絞り込み後、表示中の問題をまとめて選択できます。</div>
 </div>
+<div class="question-sort-row"><label for="questionSortBy">並び替え</label><select id="questionSortBy" onchange="renderQuestions()"><option value="session">回</option><option value="createdAt">追加日</option><option value="updatedAt">更新日</option></select><button type="button" id="questionSortDirection" class="btn secondary small" onclick="toggleQuestionSortDirection()" aria-label="並び順を切り替え">昇順 ↑</button></div>
 <div id="questionList" class="card"><div class="empty">まだ問題がありません。</div></div>
 
 </section>
