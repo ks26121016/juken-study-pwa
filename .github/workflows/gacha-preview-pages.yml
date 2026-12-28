@@ -25,10 +25,17 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
+      - name: Checkout main app
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-app
       - name: Prepare preview site
         run: |
           mkdir -p _site
-          cp -R preview/gacha/. _site/
+          cp -R main-app/. _site/
+          mkdir -p _site/preview/gacha
+          cp -R preview/gacha/. _site/preview/gacha/
           touch _site/.nojekyll
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
