@@ -9,6 +9,7 @@ on:
       - "firestore.rules"
       - "preview/gacha-production/**"
       - ".github/workflows/gacha-functions-check.yml"
+      - ".github/workflows/gacha-functions-deploy.yml"
   pull_request:
     branches:
       - main
