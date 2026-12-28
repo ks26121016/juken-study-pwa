@@ -20,7 +20,7 @@
 <div id="game" class="hidden">
 <section class="panel">
 <div class="row"><div><div class="muted">チケット</div><div class="big">🎟️ <span id="tickets">0</span> 枚</div></div><div style="text-align:right"><div class="muted">ポイント</div><div class="points">⭐ <span id="points">0</span> pt</div></div></div>
-<div class="muted" style="margin-top:10px">累計抽選 <b id="count">0</b> 回 ／ 50回目はSR以上確定</div><div class="muted" style="margin-top:6px">次のチケットまで <b id="correctProgress">0 / 5</b> 問正解</div>
+<div class="muted" style="margin-top:10px">50回目はSR以上確定 ／ 次の確定まで <b id="count">50</b> 回</div><div class="muted" style="margin-top:6px">本日の正解カウントは学習アプリ側で管理</div>
 </section>
 <section class="panel">
 <div class="result"><div class="char" id="emoji">🎁</div><b id="result">チケットを使ってガチャを引こう</b><div class="muted" id="rarity"></div></div>
@@ -29,42 +29,54 @@
 <section class="panel"><b>📖 キャラクター図鑑</b><div id="collection" class="list" style="margin-top:8px">読み込み中</div></section>
 <section class="panel">
 <b>🛠️ 保護者向け管理</b><p class="muted">ポイント・チケットの調整は家族メンバーとしてログインした保護者アカウントで行います。操作履歴は記録されます。</p>
-<div class="grid"><select id="kind"><option value="points">ポイント</option><option value="tickets">チケット</option></select><input id="amount" type="number" min="1" max="100000" value="1"></div>
+<div class="grid"><input value="ポイント" aria-label="調整対象" disabled><input id="amount" type="number" min="1" max="100000" value="1"></div>
 <div class="grid" style="margin-top:8px"><select id="direction"><option value="1">加算</option><option value="-1">減算</option></select><select id="reason"><option>保護者による追加</option><option>イベント報酬</option><option>景品交換</option><option>修正・調整</option><option>その他</option></select></div>
 <input id="memo" maxlength="120" placeholder="理由・メモ（任意）" style="margin-top:8px">
 <button class="primary" id="adjust" style="margin-top:10px">調整を記録</button>
 </section>
 <section class="panel"><b>🕘 操作履歴</b><div id="history" class="list muted" style="margin-top:8px">履歴はありません。</div></section>
 </div>
-<section class="panel warn"><b>開発テスト中</b><p class="muted">このページは本番Firebaseへの接続テスト用です。学習問題・学習ログには接続しません。チケットは家族共有の問題で正解5問ごとに自動付与されます。学習記録との連携は開発テスト中です。</p></section>
+<section class="panel warn"><b>開発テスト中</b><p class="muted">このページは本番Firebaseへの接続テスト用です。学習問題・学習ログには接続しません。チケットは学習アプリで正解5問ごとに自動付与されます。図鑑・抽選・履歴は家族で共有されます。</p></section>
 </main>
 <script>
 const firebaseConfig={apiKey:"AIzaSyBVgvdYax4oIlkGwd5O509fc5scSHP7tfw",authDomain:"juken-study-pwa.firebaseapp.com",projectId:"juken-study-pwa",storageBucket:"juken-study-pwa.firebasestorage.app",messagingSenderId:"774504717532",appId:"1:774504717532:web:517720cbf5260970a5e819",measurementId:"G-E4E2YHYKV3"};
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth(),db=firebase.firestore(),functions=firebase.app().functions("asia-northeast1");
-const $=id=>document.getElementById(id);let familyId="",unsubs=[],state={tickets:0,points:0,drawCount:0,owned:[]},busy=false;
-const characters=[["nezumi","ねずみ（子）","🐭","R"],["ushi","うし（丑）","🐮","R"],["tora","とら（寅）","🐯","SR"],["usagi","うさぎ（卯）","🐰","SR"],["tatsu","たつ（辰）","🐉","SSR"],["hebi","へび（巳）","🐍","R"],["uma","うま（午）","🐴","N"],["hitsuji","ひつじ（未）","🐑","N"],["saru","さる（申）","🐵","N"],["tori","とり（酉）","🐔","N"],["inu","いぬ（戌）","🐶","N"],["inoshishi","いのしし（亥）","🐗","N"]];
+const $=id=>document.getElementById(id);
+let familyId="",unsubs=[],state={tickets:0,collectionPoints:0,pityCount:0,dailyUniqueCorrectCount:0},cards=[],busy=false;
+const roster=[
+ ["mame-maru","まめまる","🌱","N"],["pika-piyo","ぴかぴよ","🐥","N"],["kumo-n","くもすけ","☁️","N"],["tsubu","つぶりん","🐢","N"],["mori-kko","モリッコ","🍄","N"],["hoshi-ne","ほしね","⭐","N"],["ao-penguin","アオペン","🐧","R"],["ruru","ルルリス","🐿️","R"],["denki-neko","デンキーニャ","🐈","R"],["sango","サンゴロウ","🪸","R"],["luna-dragon","ルナドラ","🐉","SR"],["solaris","ソラリス","🪽","SSR"]
+];
 function status(msg,error=false){$("status").textContent=msg;$("status").style.color=error?"#ffb5b5":"#fff"}
 function clearSubs(){unsubs.forEach(fn=>fn());unsubs=[]}
-function requestId(){return crypto.randomUUID()}
 function render(){
- $("tickets").textContent=state.tickets||0;$("points").textContent=state.points||0;$("count").textContent=state.drawCount||0;$("correctProgress").textContent=(state.correctProgress||0)+" / 5";
- $("draw").disabled=busy||!(state.tickets>0);
- $("collection").innerHTML=characters.map(c=>{const got=(state.owned||[]).includes(c[0]);return "<div>"+(got?c[2]+" "+c[1]+" · "+c[3]:"🔒 ？？？ · 未獲得")+"</div>"}).join("");
+ $("tickets").textContent=state.tickets||0;
+ $("points").textContent=state.collectionPoints||0;
+ $("count").textContent=Math.max(0,50-(Number(state.pityCount)||0));
+ $("draw").disabled=busy||!(Number(state.tickets)>0);
+ const owned=new Map(cards.map(c=>[c.id,c]));
+ $("collection").innerHTML=roster.map(c=>{const got=owned.get(c[0]);return "<div>"+(got?c[2]+" "+c[1]+" · "+c[3]+" ×"+(got.count||1):"🔒 ？？？ · 未獲得")+"</div>"}).join("");
 }
 async function resolveFamily(user){
  let fid=localStorage.getItem("jukenStudy.familyId")||"";
  if(!fid){const index=await db.collection("users").doc(user.uid).collection("meta").doc("familyMembership").get();if(index.exists)fid=String(index.data().familyId||"")}
- if(!fid)throw new Error("家族共有が未設定です。先になんでもスタディで家族共有を設定してください。");
+ if(!fid)throw new Error("家族共有が未設定です。なんでもスタディで家族共有を設定してください。");
  const member=await db.collection("families").doc(fid).collection("members").doc(user.uid).get();
  if(!member.exists)throw new Error("このアカウントの家族参加を確認できません。");
  localStorage.setItem("jukenStudy.familyId",fid);return fid;
 }
 function watchFamily(fid){
- clearSubs();const root=db.collection("families").doc(fid);
- unsubs.push(root.collection("gachaState").doc("current").onSnapshot(doc=>{state=doc.exists?doc.data():{tickets:0,points:0,drawCount:0,owned:[]};render()},e=>status("状態の同期に失敗: "+e.message,true)));
- unsubs.push(root.collection("gachaEvents").orderBy("createdAt","desc").limit(20).onSnapshot(snap=>{$("history").innerHTML=snap.empty?"履歴はありません。":snap.docs.map(d=>{const x=d.data();if(x.type==="draw")return "<div>"+(x.result?.emoji||"🎁")+" "+(x.result?.name||"抽選")+" · "+(x.result?.rarity||"")+" · "+(x.result?.duplicate?"重複":"新規")+"</div>";return "<div>調整 "+(x.kind==="points"?"ポイント":"チケット")+" "+(x.delta>0?"+":"")+x.delta+" · "+(x.reason||"")+"</div>"}).join("")},e=>status("履歴の同期に失敗: "+e.message,true)));
- $("game").classList.remove("hidden");status("家族データを自動同期中です。");render();
+ clearSubs();const gacha=db.collection("families").doc(fid).collection("gacha");
+ unsubs.push(gacha.doc("state").onSnapshot(doc=>{state=doc.exists?doc.data():{tickets:0,collectionPoints:0,pityCount:0};render();status("ガチャ情報を家族間で同期中です。")},e=>status("ガチャ情報の同期に失敗: "+e.message,true)));
+ unsubs.push(gacha.doc("collection").collection("cards").onSnapshot(snap=>{cards=snap.docs.map(d=>({id:d.id,...d.data()}));render()},e=>status("図鑑の同期に失敗: "+e.message,true)));
+ unsubs.push(gacha.doc("history").collection("items").orderBy("createdAt","desc").limit(20).onSnapshot(snap=>{
+  $("history").innerHTML=snap.empty?"履歴はありません。":snap.docs.map(d=>{const x=d.data();return "<div>"+(x.emoji||"🎁")+" "+(x.name||"抽選")+" · "+(x.rarity||"")+" · "+(x.duplicate?"重複 +"+(x.pointsEarned||0)+"pt":"新規獲得")+"</div>"}).join("");
+ },e=>status("抽選履歴の同期に失敗: "+e.message,true)));
+ unsubs.push(gacha.doc("pointHistory").collection("items").orderBy("createdAt","desc").limit(30).onSnapshot(snap=>{
+  const rows=snap.docs.map(d=>{const x=d.data();return "<div>ポイント "+(x.delta>0?"+":"")+x.delta+" · "+(x.reason||"調整")+(x.memo?" · "+x.memo:"")+"</div>"});
+  $("history").innerHTML+=rows.join("");
+ },e=>status("ポイント履歴の同期に失敗: "+e.message,true)));
+ $("game").classList.remove("hidden");status("家族データを同期しています…");render();
 }
 auth.onAuthStateChanged(async user=>{
  clearSubs();$("game").classList.add("hidden");
@@ -74,6 +86,18 @@ auth.onAuthStateChanged(async user=>{
 });
 $("login").onclick=()=>auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
 $("logout").onclick=()=>auth.signOut();
-$("draw").onclick=async()=>{if(busy||!familyId)return;busy=true;render();try{const result=await functions.httpsCallable("gachaDraw")({familyId,requestId:requestId()});$("emoji").textContent=result.data.emoji;$("result").textContent=result.data.name;$("rarity").textContent=result.data.rarity+(result.data.duplicate?" · 重複 +"+result.data.earnedPoints+"pt":" · 新規獲得");status("抽選結果を保存しました。家族端末にも自動反映されます。")}catch(e){status("抽選できません: "+e.message,true)}finally{busy=false;render()}};
-$("adjust").onclick=async()=>{if(!familyId)return;const amount=Number($("amount").value),delta=amount*Number($("direction").value);if(!Number.isSafeInteger(amount)||amount<1||amount>100000){status("1〜100000の整数を入力してください。",true);return}const btn=$("adjust");btn.disabled=true;try{await functions.httpsCallable("gachaAdjust")({familyId,requestId:requestId(),kind:$("kind").value,delta,reason:$("reason").value,memo:$("memo").value});$("memo").value="";status("調整を記録しました。家族端末にも自動反映されます。")}catch(e){status("調整できません: "+e.message,true)}finally{btn.disabled=false}};
+$("draw").onclick=async()=>{
+ if(busy||!familyId)return;busy=true;render();
+ try{const response=await functions.httpsCallable("drawGacha")({familyId});const result=response.data||{},card=result.card||{};
+ $("emoji").textContent=card.emoji||"🎁";$("result").textContent=card.name||"抽選しました";$("rarity").textContent=(card.rarity||"")+(result.duplicate?" · 重複 +"+(result.pointsEarned||0)+"pt":" · 新規獲得")+(result.guaranteed?" · SR以上確定":"");
+ status("抽選結果を保存しました。家族の端末にも反映されます。");
+ }catch(e){status("抽選できません: "+(e.message||e),true)}finally{busy=false;render()}
+};
+$("adjust").onclick=async()=>{
+ if(!familyId)return;const amount=Number($("amount").value),delta=amount*Number($("direction").value);
+ if(!Number.isSafeInteger(amount)||amount<1||amount>100000){status("1〜100000の整数を入力してください。",true);return}
+ const btn=$("adjust");btn.disabled=true;
+ try{await functions.httpsCallable("adjustCollectionPoints")({familyId,delta,reason:$("reason").value,memo:$("memo").value});$("memo").value="";status("ポイント調整を記録しました。家族の端末にも反映されます。")}
+ catch(e){status("ポイントを調整できません: "+(e.message||e),true)}finally{btn.disabled=false}
+};
 </script></body></html>
