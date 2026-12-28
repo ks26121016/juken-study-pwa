@@ -257,11 +257,11 @@
 
 
 <nav class="tabs" aria-label="メインメニュー">
-<button class="tab active" data-tab="home" aria-label="ホーム"><span class="tab-icon" aria-hidden="true">⌂</span><span class="tab-label"><span class="tab-mobile-label">ホーム</span><span class="tab-desktop-label">ホーム</span></span></button>
-<button class="tab" data-tab="quiz" aria-label="問題演習"><span class="tab-icon" aria-hidden="true">✎</span><span class="tab-label"><span class="tab-mobile-label">演習</span><span class="tab-desktop-label">問題演習</span></span></button>
-<button class="tab" data-tab="manage" aria-label="問題管理"><span class="tab-icon" aria-hidden="true">▤</span><span class="tab-label"><span class="tab-mobile-label">問題</span><span class="tab-desktop-label">問題管理</span></span></button>
-<button class="tab" data-tab="stats" aria-label="学習記録"><span class="tab-icon tab-icon-record" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 19V5M4 19H21M8 16V12M13 16V8M18 16V4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tab-label"><span class="tab-mobile-label">記録</span><span class="tab-desktop-label">学習記録</span></span></button>
-<button class="tab" data-tab="data" aria-label="その他"><span class="tab-icon" aria-hidden="true">•••</span><span class="tab-label"><span class="tab-mobile-label">その他</span><span class="tab-desktop-label">データ管理・その他</span></span></button>
+<button class="tab active" data-tab="home" onclick="showTab('home')" aria-label="ホーム"><span class="tab-icon" aria-hidden="true">⌂</span><span class="tab-label"><span class="tab-mobile-label">ホーム</span><span class="tab-desktop-label">ホーム</span></span></button>
+<button class="tab" data-tab="quiz" onclick="showTab('quiz')" aria-label="問題演習"><span class="tab-icon" aria-hidden="true">✎</span><span class="tab-label"><span class="tab-mobile-label">演習</span><span class="tab-desktop-label">問題演習</span></span></button>
+<button class="tab" data-tab="manage" onclick="showTab('manage')" aria-label="問題管理"><span class="tab-icon" aria-hidden="true">▤</span><span class="tab-label"><span class="tab-mobile-label">問題</span><span class="tab-desktop-label">問題管理</span></span></button>
+<button class="tab" data-tab="stats" onclick="showTab('stats')" aria-label="学習記録"><span class="tab-icon tab-icon-record" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 19V5M4 19H21M8 16V12M13 16V8M18 16V4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="tab-label"><span class="tab-mobile-label">記録</span><span class="tab-desktop-label">学習記録</span></span></button>
+<button class="tab" data-tab="data" onclick="showTab('data')" aria-label="その他"><span class="tab-icon" aria-hidden="true">•••</span><span class="tab-label"><span class="tab-mobile-label">その他</span><span class="tab-desktop-label">データ管理・その他</span></span></button>
 </nav>
 <main class="main">
 <section id="home" class="panel active">
