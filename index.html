@@ -487,6 +487,17 @@
   <div id="gachaMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">家族共有にログインすると利用できます。</div>
   <div id="gachaResult" class="hide"></div>
  </div>
+ <div class="section-title">ポイント管理</div>
+ <div class="card" id="gachaPointAdmin">
+  <div class="muted small">家族の保護者アカウントでポイントを手動調整できます。調整内容は履歴に残ります。</div>
+  <div class="field"><label for="gachaPointDelta">増減ポイント（加算は正数・減算は負数）</label><input id="gachaPointDelta" type="number" step="1" min="-100000" max="100000" inputmode="numeric" placeholder="例：100 または -50"></div>
+  <div class="field"><label for="gachaPointReason">調整理由</label><input id="gachaPointReason" type="text" maxlength="60" placeholder="例：イベント達成ボーナス"></div>
+  <div class="field"><label for="gachaPointMemo">メモ（任意・200文字まで）</label><textarea id="gachaPointMemo" rows="2" maxlength="200" placeholder="補足があれば入力"></textarea></div>
+  <button type="button" class="btn" id="gachaPointAdjustBtn" onclick="adjustGachaPoints()">ポイントを反映</button>
+  <div id="gachaPointAdjustMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">家族共有にログインすると利用できます。</div>
+ </div>
+ <div class="section-title">ポイント調整履歴</div>
+ <div class="card" id="gachaPointHistory"><div class="empty">ポイント調整履歴はありません。</div></div>
  <div class="section-title">キャラクター図鑑</div>
  <div id="gachaCollection" class="gacha-grid"></div>
  <div class="section-title">最近のガチャ履歴</div>
@@ -2123,10 +2134,11 @@ async function refreshGacha(){
  message.textContent="家族のコレクションを読み込み中…";button.disabled=true;
  try{
   const root=firestore.collection("families").doc(familyId);
-  const [stateSnap,collectionSnap,historySnap]=await Promise.all([
+  const [stateSnap,collectionSnap,historySnap,pointHistorySnap]=await Promise.all([
    root.collection("gacha").doc("state").get(),
    root.collection("gacha").doc("collection").collection("cards").get(),
-   root.collection("gacha").doc("history").collection("items").orderBy("createdAt","desc").limit(8).get()
+   root.collection("gacha").doc("history").collection("items").orderBy("createdAt","desc").limit(8).get(),
+   root.collection("gacha").doc("pointHistory").collection("items").orderBy("createdAt","desc").limit(100).get()
   ]);
   const state=stateSnap.exists?stateSnap.data():{};
   const tickets=Number(state.tickets||0),pity=Number(state.pityCount||0);
@@ -2146,11 +2158,44 @@ async function refreshGacha(){
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"";
    return '<div class="gacha-history-row"><div class="gacha-history-avatar">'+(gachaCardById.has(item.cardId)?gachaImageMarkup(gachaCardById.get(item.cardId)):(item.emoji||"✨"))+'</div><div style="min-width:0;flex:1"><strong>'+item.name+'</strong> <span class="gacha-rarity '+item.rarity+'">'+item.rarity+'</span><div class="muted small">'+time+(item.duplicate?"・重複 +"+item.pointsEarned+"pt":"・初獲得")+(item.guaranteed?"・天井":"")+'</div></div></div>';
   }).join("");
+  const pointHistory=document.getElementById("gachaPointHistory");
+  pointHistory.innerHTML=pointHistorySnap.empty?'<div class="empty">ポイント調整履歴はありません。</div>':pointHistorySnap.docs.map(doc=>{
+   const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"";
+   const sign=Number(item.delta)>0?"+":"";
+   return '<div class="list-item"><div class="between"><strong>'+esc(item.reason||"ポイント調整")+'</strong><strong class="'+(item.delta>=0?"success":"error")+'">'+sign+Number(item.delta||0)+' pt</strong></div><div class="muted small">'+time+' ・ '+Number(item.before||0)+' pt → '+Number(item.after||0)+' pt</div>'+(item.memo?'<div class="small" style="margin-top:4px;white-space:pre-wrap">'+esc(item.memo)+'</div>':'')+'</div>';
+  }).join("");
  }catch(error){
   console.error("Gacha refresh failed:",error);
   message.textContent="ガチャ情報を読み込めませんでした。家族共有とクラウド接続を確認してください。";
   button.disabled=true;
  }
+}
+async function adjustGachaPoints(){
+ const button=document.getElementById("gachaPointAdjustBtn");
+ const message=document.getElementById("gachaPointAdjustMessage");
+ const deltaInput=document.getElementById("gachaPointDelta");
+ const reasonInput=document.getElementById("gachaPointReason");
+ const memoInput=document.getElementById("gachaPointMemo");
+ const delta=Number(deltaInput.value);
+ const reason=reasonInput.value.trim();
+ const memo=memoInput.value.trim();
+ if(!firebaseAuth.currentUser){message.textContent="Googleログインしてください。";return;}
+ if(!currentFamilyId()){message.textContent="家族共有を設定してください。";return;}
+ if(!Number.isSafeInteger(delta)||delta===0||Math.abs(delta)>100000){message.textContent="増減ポイントは1〜100,000の整数で入力してください。";message.className="error small";return;}
+ if(!reason||reason.length>60){message.textContent="調整理由を1〜60文字で入力してください。";message.className="error small";reasonInput.focus();return;}
+ if(delta<0&&!confirm(Math.abs(delta)+"ポイントを減算します。よろしいですか？"))return;
+ button.disabled=true;message.className="muted small";message.textContent="ポイントを更新しています…";
+ try{
+  const response=await firebaseFunctions.httpsCallable("adjustCollectionPoints")({familyId:currentFamilyId(),delta,reason,memo});
+  message.className="success small";
+  message.textContent="更新しました："+response.data.before+" pt → "+response.data.after+" pt";
+  deltaInput.value="";memoInput.value="";
+  await refreshGacha();
+ }catch(error){
+  console.error("Point adjustment failed:",error);
+  message.className="error small";
+  message.textContent=error.message||"ポイントを更新できませんでした。";
+ }finally{button.disabled=false;}
 }
 async function drawOneGacha(){
  const button=document.getElementById("gachaDrawBtn"),message=document.getElementById("gachaMessage"),result=document.getElementById("gachaResult");
