@@ -50,3 +50,5 @@ jobs:
 # Republish updated main home layout.
 
 # Trigger Pages deployment with the latest main application.
+
+# Publish the latest compact excluded-question switch from main.
