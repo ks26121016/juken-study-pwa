@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - preview/gacha-phone-demo
+      - gacha-production-dev
   workflow_dispatch:
 permissions:
   contents: read
