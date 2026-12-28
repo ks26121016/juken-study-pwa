@@ -32,6 +32,8 @@ jobs:
       - name: Install dependencies
         working-directory: functions
         run: npm install --ignore-scripts
-      - name: Check JavaScript syntax
+      - name: Check JavaScript syntax and unit tests
         working-directory: functions
         run: npm run lint
+      - name: Run Firebase emulator integration tests
+        run: npx --yes firebase-tools@latest emulators:exec --config firebase.json --only auth,firestore,functions --project demo-juken-study-gacha "node functions/integration-test.js"
