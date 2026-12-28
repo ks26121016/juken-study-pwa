@@ -29,6 +29,11 @@ jobs:
         with:
           ref: preview/gacha-phone-demo
           path: gacha-preview
+      - name: Checkout production gacha preview
+        uses: actions/checkout@v4
+        with:
+          ref: gacha-production-dev
+          path: gacha-production
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Prepare site
@@ -37,9 +42,12 @@ jobs:
           cp -R main-app/. _site/
           mkdir -p _site/preview/gacha
           cp -R gacha-preview/preview/gacha/. _site/preview/gacha/
+          mkdir -p _site/preview/gacha-production
+          cp -R gacha-production/preview/gacha-production/. _site/preview/gacha-production/
           touch _site/.nojekyll
           test -s _site/index.html
           test -s _site/preview/gacha/index.html
+          test -s _site/preview/gacha-production/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
