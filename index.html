@@ -2129,8 +2129,8 @@ async function refreshGacha(){
  const message=document.getElementById("gachaMessage"),button=document.getElementById("gachaDrawBtn");
  if(!message||!button)return;
  const user=firebaseAuth.currentUser,familyId=currentFamilyId();
- if(!user){message.textContent="Googleログイン後に利用できます。";button.disabled=true;renderGachaCollection([]);return;}
- if(!familyId){message.textContent="「その他」から家族共有を設定すると、家族共通ガチャを利用できます。";button.disabled=true;renderGachaCollection([]);return;}
+ if(!user){message.textContent="Googleログイン後に利用できます。";button.disabled=true;renderGachaCollection([]);document.getElementById("gachaPointHistory").innerHTML='<div class="empty">ログインすると履歴を表示します。</div>';return;}
+ if(!familyId){message.textContent="「その他」から家族共有を設定すると、家族共通ガチャを利用できます。";button.disabled=true;renderGachaCollection([]);document.getElementById("gachaPointHistory").innerHTML='<div class="empty">家族共有の設定後に履歴を表示します。</div>';return;}
  message.textContent="家族のコレクションを読み込み中…";button.disabled=true;
  try{
   const root=firestore.collection("families").doc(familyId);
