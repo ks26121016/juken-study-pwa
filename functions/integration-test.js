@@ -79,6 +79,29 @@ async function main() {
     "draw must fail when no tickets remain"
   );
 
+  await db.doc(`families/${familyId}/questions/question_test_123`).set({
+    questionType: "word", answer: "東京", question: "日本の首都は？"
+  });
+  const wrongAnswer = await call("gachaVerifyLearningAnswer", auth.idToken, {
+    familyId, requestId: request("wrong_answer_verify_123"), questionId: "question_test_123",
+    submittedAnswer: "大阪"
+  });
+  assert.equal(wrongAnswer.verified, true);
+  assert.equal(wrongAnswer.correct, false);
+  const correctAnswer = await call("gachaVerifyLearningAnswer", auth.idToken, {
+    familyId, requestId: request("correct_answer_verify_123"), questionId: "question_test_123",
+    submittedAnswer: "東 京"
+  });
+  assert.equal(correctAnswer.verified, true);
+  assert.equal(correctAnswer.correct, true);
+  const repeatedAnswer = await call("gachaVerifyLearningAnswer", auth.idToken, {
+    familyId, requestId: request("correct_answer_verify_123"), questionId: "question_test_123",
+    submittedAnswer: "東 京"
+  });
+  assert.deepEqual(repeatedAnswer, correctAnswer, "repeated answer verification must be idempotent");
+  let answerState = (await db.doc(`families/${familyId}/gachaState/current`).get()).data();
+  assert.equal(answerState.correctProgress, 1, "only one verified correct answer may advance progress");
+
   const secondTicket = await call("gachaAdjust", auth.idToken, {
     familyId, requestId: request("second_ticket_adjust_123"), kind: "tickets", delta: 1,
     reason: "保護者による追加", memo: "concurrency test"
@@ -99,9 +122,9 @@ async function main() {
   assert.equal(finalState.drawCount, 2, "only one concurrent draw may increment draw count");
 
   const events = await db.collection(`families/${familyId}/gachaEvents`).get();
-  assert.equal(events.size, 4, "two adjustments and two successful draws must be stored");
+  assert.equal(events.size, 6, "two adjustments, two draws and two answer events must be stored");
 
-  console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, empty balance rejection, concurrent draw protection, state and event persistence.");
+  console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, empty balance rejection, concurrent draw protection, server-side answer verification, answer idempotency, state and event persistence.");
   await app.delete();
 }
 
