@@ -42,4 +42,4 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
       - name: Deploy Cloud Functions only
-        run: npx --yes firebase-tools@latest deploy --only functions --project juken-study-pwa --config firebase.json
+        run: npx --yes firebase-tools@latest deploy --only functions --project juken-study-pwa --config firebase.json --force
