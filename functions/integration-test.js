@@ -102,6 +102,16 @@ async function main() {
   let answerState = (await db.doc(`families/${familyId}/gachaState/current`).get()).data();
   assert.equal(answerState.correctProgress, 1, "only one verified correct answer may advance progress");
 
+  const duplicateCorrectAnswer = await call("gachaVerifyLearningAnswer", auth.idToken, {
+    familyId, requestId: request("duplicate_correct_answer_123"), questionId: "question_test_123",
+    submittedAnswer: "東京"
+  });
+  assert.equal(duplicateCorrectAnswer.correct, true);
+  assert.equal(duplicateCorrectAnswer.progressCounted, false,
+    "the same question may advance family progress only once per UTC day");
+  answerState = (await db.doc(`families/${familyId}/gachaState/current`).get()).data();
+  assert.equal(answerState.correctProgress, 1, "duplicate correct answers must not inflate progress");
+
   const secondTicket = await call("gachaAdjust", auth.idToken, {
     familyId, requestId: request("second_ticket_adjust_123"), kind: "tickets", delta: 1,
     reason: "保護者による追加", memo: "concurrency test"
@@ -122,7 +132,7 @@ async function main() {
   assert.equal(finalState.drawCount, 2, "only one concurrent draw may increment draw count");
 
   const events = await db.collection(`families/${familyId}/gachaEvents`).get();
-  assert.equal(events.size, 6, "two adjustments, two draws and two answer events must be stored");
+  assert.equal(events.size, 7, "two adjustments, two draws and three answer events must be stored");
 
   console.log("Firebase emulator integration tests passed: membership authorization, adjustment idempotency, draw idempotency, ticket consumption, empty balance rejection, concurrent draw protection, server-side answer verification, answer idempotency, state and event persistence.");
   await app.delete();
