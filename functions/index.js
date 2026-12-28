@@ -169,6 +169,9 @@ exports.adjustCollectionPoints = onCall({ region: REGION }, async (request) => {
   const logRef = rootRef.collection("gacha").doc("pointHistory").collection("items").doc();
   return db.runTransaction(async (transaction) => {
     const stateSnap = await transaction.get(stateRef);
+    const historyQuery = rootRef.collection("gacha").doc("pointHistory").collection("items")
+      .orderBy("createdAt", "desc").limit(100);
+    const historySnap = await transaction.get(historyQuery);
     const state = stateSnap.data() || {};
     const before = Number(state.collectionPoints || 0);
     const after = before + delta;
@@ -179,6 +182,11 @@ exports.adjustCollectionPoints = onCall({ region: REGION }, async (request) => {
       collectionPoints: after,
       updatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
+    // Keep only the latest 100 manual adjustments. At 100 existing entries,
+    // remove the oldest one in the same transaction as the new adjustment.
+    if (historySnap.size >= 100) {
+      transaction.delete(historySnap.docs[historySnap.docs.length - 1].ref);
+    }
     transaction.create(logRef, {
       type: "manual-adjustment",
       delta,
