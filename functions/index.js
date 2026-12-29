@@ -302,9 +302,10 @@ exports.adjustGachaPityCount = onCall({ region: REGION }, async (request) => {
     const historySnap = await transaction.get(historyCollection.orderBy("createdAt", "desc").limit(100));
     const state = stateSnap.data() || {};
     const before = Number(state.pityCount || 0);
-    const after = before + delta;
-    if (after < 0) throw new HttpsError("failed-precondition", "天井カウントは0未満にできません。");
-    if (after > 50) throw new HttpsError("failed-precondition", "天井カウントは50回までです。");
+    const rawAfter = before + delta;
+    if (rawAfter < 0) throw new HttpsError("failed-precondition", "天井カウントは0未満にできません。");
+    // Crossing the 50-count threshold starts a new cycle at 1.
+    const after = rawAfter > 50 ? 1 : rawAfter;
 
     transaction.set(stateRef, {
       pityCount: after,
