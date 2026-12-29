@@ -1304,15 +1304,8 @@ async function syncQuestionDifferencesBothWays(){
   report("問題画像を確認しています…",72);
   for(const question of questions){
    try{
-    const id=String(question.id),blob=await getQuestionImage(id);
-    if(!blob){imageDone++;report("問題画像を確認中… "+imageDone+" / "+questions.length+" 件",72+27*imageDone/imageTotal);continue}
-    if(await isQuestionImageMarkedUploaded(id)){imagesSkipped++;imageDone++;report("問題画像を確認中… "+imageDone+" / "+questions.length+" 件",72+27*imageDone/imageTotal);continue}
-    const imageRef=firebaseStorage.ref().child(`${cloudStoragePrefix(user)}/questions/${id}/image.webp`);
-    try{await imageRef.getMetadata();markQuestionImageUploaded(id);imagesSkipped++}
-    catch(metadataError){
-     if(metadataError&&metadataError.code==="storage/object-not-found"){await uploadQuestionImageToCloud(id,blob);imagesUploaded++}
-     else throw metadataError;
-    }
+    const result=await syncQuestionImagesToCloud(String(question.id));
+    imagesUploaded+=result.uploaded;imagesSkipped+=result.skipped;
    }catch(imageError){imagesFailed++;console.warn("Question image cloud upload failed:",question.id,imageError)}
    imageDone++;report("問題画像を同期中… "+imageDone+" / "+questions.length+" 件",72+27*imageDone/imageTotal);
   }
@@ -1509,6 +1502,7 @@ function questionImageUploadMarkerKey(){const user=firebaseAuth.currentUser;retu
 function isQuestionImageMarkedUploaded(id){const key=questionImageUploadMarkerKey();if(!key)return false;try{return (JSON.parse(localStorage.getItem(key)||"[]")).includes(String(id))}catch{return false}}
 function markQuestionImageUploaded(id){const key=questionImageUploadMarkerKey();if(!key)return;try{const ids=new Set(JSON.parse(localStorage.getItem(key)||"[]"));ids.add(String(id));localStorage.setItem(key,JSON.stringify([...ids]))}catch(error){console.warn("Image upload marker save failed:",error)}}
 async function uploadQuestionImageToCloud(id,blob){const user=firebaseAuth.currentUser;if(!user)throw Error("画像のクラウド保存にはGoogleログインが必要です。");const ref=firebaseStorage.ref().child(`${cloudStoragePrefix(user)}/questions/${id}/image.webp`);await ref.put(blob,{contentType:blob.type||"image/webp"});markQuestionImageUploaded(id);return ref.fullPath}
+async function syncQuestionImagesToCloud(id){const user=firebaseAuth.currentUser;if(!user)throw Error("画像のクラウド保存にはGoogleログインが必要です。");let uploaded=0,skipped=0;for(let n=1;n<=5;n++){const key=n===1?String(id):String(id)+"::image::"+n,blob=await getQuestionImage(key);if(!blob)continue;const file=n===1?"image.webp":`image-${n}.webp`,ref=firebaseStorage.ref().child(`${cloudStoragePrefix(user)}/questions/${id}/${file}`);try{await ref.getMetadata();skipped++}catch(e){if(!e||e.code!=="storage/object-not-found")throw e;await ref.put(blob,{contentType:blob.type||"image/webp"});uploaded++}}if(uploaded+skipped>0)markQuestionImageUploaded(id);return {uploaded,skipped}}
 async function getQuestionImageFromCloud(id){const user=firebaseAuth.currentUser;if(!user)return null;const ref=firebaseStorage.ref().child(`${cloudStoragePrefix(user)}/questions/${id}/image.webp`);try{const url=await ref.getDownloadURL();return url}catch(error){if(error&&error.code==="storage/object-not-found")return null;throw error}}
 async function deleteQuestionImage(id){const db=await openQuestionImageDB();return new Promise((resolve,reject)=>{const tx=db.transaction('images','readwrite');tx.objectStore('images').delete(id);tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}})}
 async function deleteQuestionImageFromCloud(id){
