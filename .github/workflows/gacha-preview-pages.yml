@@ -1,4 +1,4 @@
-name: Deploy gacha preview and main app # includes production preview updates
+name: Deploy gacha preview and main app # publish latest gacha navigation
 on:
   push:
     branches:
