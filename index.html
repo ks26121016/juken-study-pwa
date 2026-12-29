@@ -1102,7 +1102,7 @@ async function refreshFamilyPanel(){
    await firestore.collection("users").doc(user.uid).collection("meta").doc("familyMembership").set({familyId:fid,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
    const imageMigration=await copyPersonalImagesIntoFamily(user,fid);
    if(state)state.textContent="共有中";if(invite)invite.disabled=false;if(create)create.disabled=true;
-   setFamilyMessage(imageMigration.copied>0?"家族共有の画像を移行しました（"+imageMigration.copied+"枚）。問題・学習履歴の同期は「同期する」から実行できます。":imageMigration.failed>0?"家族共有中。画像移行に失敗したファイルがあります（"+imageMigration.failed+"件）。":"家族データを共有中です。問題・学習履歴の同期は「同期する」から実行できます。",imageMigration.failed>0);
+   setFamilyMessage("画像確認："+imageMigration.checked+"枚／移行："+imageMigration.copied+"枚／既存："+imageMigration.already+"枚／個人領域に見つからない："+imageMigration.missing+"枚／失敗："+imageMigration.failed+"件（問題 "+imageMigration.questionCount+"件）",imageMigration.failed>0);
   }catch(e){
    if(e&&e.code==="permission-denied"){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;if(create)create.disabled=false;setFamilyMessage("このGoogleアカウントの家族参加状態を確認できません。管理者端末で共有状態を確認してください。",true);return}
    if(state)state.textContent="確認エラー";setFamilyMessage("家族情報を確認できません ["+(e.code||"error")+"]："+e.message,true);
@@ -1113,29 +1113,36 @@ async function refreshFamilyPanel(){
  }
 }
 async function copyPersonalImagesIntoFamily(user,familyId){
- const sourceQuestions=await firestore.collection("users").doc(user.uid).collection("questions").get({source:"server"});
- let copied=0,failed=0;
- for(const doc of sourceQuestions.docs){
-  const q=doc.data()||{},count=Math.min(5,Math.max(Number(q.imageCount)||(q.hasImage?1:0),0));
+ const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
+ const [personalSnap,familySnap]=await Promise.all([personal.collection("questions").get({source:"server"}),family.collection("questions").get({source:"server"})]);
+ const questionsById=new Map();
+ personalSnap.docs.forEach(d=>questionsById.set(d.id,d.data()||{}));
+ familySnap.docs.forEach(d=>questionsById.set(d.id,{...(questionsById.get(d.id)||{}),...(d.data()||{})}));
+ let copied=0,failed=0,checked=0,already=0,missing=0;
+ for(const [id,q] of questionsById){
+  const count=Math.min(5,Math.max(Number(q.imageCount)||(q.hasImage?1:0),0));
   if(!count)continue;
   for(let n=1;n<=count;n++){
+   checked++;
    const file=n===1?"image.webp":"image-"+n+".webp";
-   const sourceRef=firebaseStorage.ref().child("users/"+user.uid+"/questions/"+doc.id+"/"+file);
-   const targetRef=firebaseStorage.ref().child("families/"+familyId+"/questions/"+doc.id+"/"+file);
+   const targetRef=firebaseStorage.ref().child("families/"+familyId+"/questions/"+id+"/"+file);
    try{
-    try{await targetRef.getMetadata();continue}catch(metaError){if(!metaError||metaError.code!=="storage/object-not-found")throw metaError}
-    const url=await sourceRef.getDownloadURL(),response=await fetch(url);
+    try{await targetRef.getMetadata();already++;continue}catch(metaError){if(!metaError||metaError.code!=="storage/object-not-found")throw metaError}
+    const sourceRef=firebaseStorage.ref().child("users/"+user.uid+"/questions/"+id+"/"+file);
+    let url="";
+    try{url=await sourceRef.getDownloadURL()}catch(sourceError){
+     if(sourceError&&sourceError.code==="storage/object-not-found"){missing++;continue}
+     throw sourceError;
+    }
+    const response=await fetch(url);
     if(!response.ok)throw new Error("画像ダウンロード失敗（HTTP "+response.status+"）");
     const blob=await response.blob();
     await targetRef.put(blob,{contentType:blob.type||"image/webp"});
     copied++;
-   }catch(e){
-    if(e&&e.code==="storage/object-not-found")continue;
-    failed++;console.warn("Family image migration failed:",doc.id,file,e);
-   }
+   }catch(e){failed++;console.warn("Family image migration failed:",id,file,e)}
   }
  }
- return {copied,failed};
+ return {copied,failed,checked,already,missing,questionCount:questionsById.size};
 }
 async function copyPersonalDataIntoFamily(user,familyId){
  const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
