@@ -266,7 +266,24 @@
 .gacha-result .gacha-avatar img{display:block;width:min(74vw,280px);max-width:280px;aspect-ratio:1/1;object-fit:contain;border-radius:18px;background:#fff}
 .gacha-result.gacha-reveal{animation:gachaReveal .65s cubic-bezier(.16,1,.3,1) both}
 @media(max-width:600px){.gacha-admin-grid{grid-template-columns:1fr 1fr}.gacha-play-card{padding:12px}.gacha-result .gacha-avatar{min-height:160px}}
-\n/* Gacha collection: remove reserved blank space and tighten vertical rhythm */\n.gacha-grid{gap:6px}\n.gacha-card{padding:7px 6px}\n.gacha-card .gacha-avatar{min-height:0;line-height:1.1}\n.gacha-card .gacha-title{min-height:0;margin-top:0;line-height:1.25}\n.gacha-card .gacha-count{margin-top:2px}\n</style>
+\n/* Gacha collection: remove reserved blank space and tighten vertical rhythm */\n.gacha-grid{gap:6px}\n.gacha-card{padding:7px 6px}\n.gacha-card .gacha-avatar{min-height:0;line-height:1.1}\n.gacha-card .gacha-title{min-height:0;margin-top:0;line-height:1.25}\n.gacha-card .gacha-count{margin-top:2px}\n
+/* Compact mobile summon flow and keep controls above results */
+.gacha-draw-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gacha-draw-actions .gacha-draw-button{min-height:46px;font-size:15px}
+.gacha-play-card #gachaResult{scroll-margin-top:12px}
+.gacha-result-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
+.gacha-result-mini{min-width:0;text-align:center;padding:8px 5px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.gacha-result-mini .gacha-avatar{display:flex;justify-content:center;align-items:center;min-height:0;margin:3px auto}
+.gacha-result-mini .gacha-avatar img{width:76px;height:76px;object-fit:contain;border-radius:9px;background:#fff}
+.gacha-result-mini .gacha-name{font-size:13px;font-weight:850;overflow-wrap:anywhere}
+.gacha-result-mini .gacha-title{font-size:10px;line-height:1.25}
+.gacha-result-mini .gacha-result-note{font-size:10px;margin-top:3px}
+.gacha-result-single{padding:10px 8px;margin:8px 0}
+.gacha-result-single .gacha-avatar{min-height:0;margin:5px auto}
+.gacha-result-single .gacha-avatar img{width:min(34vw,120px);height:min(34vw,120px);object-fit:contain}
+.gacha-result-single .gacha-name{font-size:18px;margin:4px 0 1px}
+@media(max-width:600px){.gacha-play-card{padding:10px}.gacha-draw-actions{gap:6px}.gacha-draw-actions .gacha-draw-button{min-height:44px;padding:8px 4px;font-size:14px}.gacha-result-list{gap:5px}.gacha-result-mini{padding:6px 3px}.gacha-result-mini .gacha-avatar img{width:62px;height:62px}}
+</style>
 </head>
 <body>
 <div class="app">
@@ -473,10 +490,13 @@
   <div class="small" style="margin-top:8px;opacity:.85" id="gachaPityHint">SR以上確定まであと50回</div>
  </div>
  <div class="card gacha-play-card" style="margin-top:12px">
-  <div class="gacha-play-heading"><strong>1回ガチャ</strong><div class="muted small">チケット1枚でキャラクターを1体獲得</div></div>
-  <div id="gachaResult" class="hide"></div>
-  <button type="button" class="btn gacha-draw-button" id="gachaDrawBtn" onclick="drawOneGacha()" disabled>🎟️ ガチャを引く</button>
+  <div class="gacha-play-heading"><strong>ガチャ</strong><div class="muted small">チケット1枚で1回、10枚で10連</div></div>
+  <div class="gacha-draw-actions">
+   <button type="button" class="btn gacha-draw-button" id="gachaDrawBtn" onclick="drawOneGacha()" disabled>🎟️ 1回引く</button>
+   <button type="button" class="btn secondary gacha-draw-button" id="gachaDrawTenBtn" onclick="drawTenGacha()" disabled>🎟️ 10連（10枚）</button>
+  </div>
   <div id="gachaMessage" class="muted small" role="status" aria-live="polite" style="margin-top:10px">家族共有にログインすると利用できます。</div>
+  <div id="gachaResult" class="hide"></div>
   <div class="muted small" style="margin-top:9px">排出率：N 70% ／ R 25% ／ SR 4% ／ SSR 1%。50回連続でSR以上が出ない場合、次回はSR以上確定。</div>
  </div>
  <div class="section-title">キャラクター図鑑</div>
@@ -2128,13 +2148,13 @@ function renderGachaCollection(owned){
  document.getElementById("gachaOwnedCount").textContent=owned.length+" / "+gachaCatalog.length;
 }
 async function refreshGacha(){
- const message=document.getElementById("gachaMessage"),button=document.getElementById("gachaDrawBtn");
+ const message=document.getElementById("gachaMessage"),button=document.getElementById("gachaDrawBtn"),tenButton=document.getElementById("gachaDrawTenBtn");
  if(!message||!button)return;
  const user=firebaseAuth.currentUser,familyId=currentFamilyId();
  const operationHost=document.getElementById("gachaOperationHistory");
- if(!user){message.textContent="Googleログイン後に利用できます。";button.disabled=true;renderGachaCollection([]);if(operationHost)operationHost.innerHTML='<div class="empty">ログインすると操作履歴を表示します。</div>';return;}
- if(!familyId){message.textContent="「その他」から家族共有を設定すると、家族共通ガチャを利用できます。";button.disabled=true;renderGachaCollection([]);if(operationHost)operationHost.innerHTML='<div class="empty">家族共有の設定後に履歴を表示します。</div>';return;}
- message.textContent="家族のコレクションを読み込み中…";button.disabled=true;
+ if(!user){message.textContent="Googleログイン後に利用できます。";button.disabled=true;if(tenButton)tenButton.disabled=true;renderGachaCollection([]);if(operationHost)operationHost.innerHTML='<div class="empty">ログインすると操作履歴を表示します。</div>';return;}
+ if(!familyId){message.textContent="「その他」から家族共有を設定すると、家族共通ガチャを利用できます。";button.disabled=true;if(tenButton)tenButton.disabled=true;renderGachaCollection([]);if(operationHost)operationHost.innerHTML='<div class="empty">家族共有の設定後に履歴を表示します。</div>';return;}
+ message.textContent="家族のコレクションを読み込み中…";button.disabled=true;if(tenButton)tenButton.disabled=true;
  try{
   const root=firestore.collection("families").doc(familyId),gacha=root.collection("gacha");
   const [stateSnap,collectionSnap,historySnap,pointHistorySnap,ticketHistorySnap,pityHistorySnap,collectionHistorySnap]=await Promise.all([
@@ -2229,29 +2249,40 @@ async function resetGachaCollection(){
   message.className="error small";message.textContent=error.message||"図鑑をリセットできませんでした。";
  }finally{button.disabled=false;}
 }
-async function drawOneGacha(){
- const button=document.getElementById("gachaDrawBtn"),message=document.getElementById("gachaMessage"),result=document.getElementById("gachaResult");
+async function drawOneGacha(){return drawGachaBatch(1);}
+async function drawTenGacha(){return drawGachaBatch(10);}
+async function drawGachaBatch(drawCount){
+ const button=document.getElementById("gachaDrawBtn"),tenButton=document.getElementById("gachaDrawTenBtn"),message=document.getElementById("gachaMessage"),result=document.getElementById("gachaResult");
  if(!currentFamilyId()){message.textContent="家族共有を設定してください。";return;}
  if(!firebaseAuth.currentUser){message.textContent="Googleログインしてください。";return;}
- button.disabled=true;button.textContent="召喚中…";message.textContent="光の中からキャラクターを呼び出しています…";
+ const activeButton=drawCount===10?tenButton:button;
+ if(!activeButton||activeButton.disabled)return;
+ button.disabled=true;if(tenButton)tenButton.disabled=true;
+ activeButton.textContent=drawCount===10?"10連召喚中…":"召喚中…";
+ message.textContent=drawCount===10?"10回分を順番に召喚しています…":"光の中からキャラクターを呼び出しています…";
  result.classList.remove("hide");
- result.innerHTML='<div class="gacha-summon-stage"><div class="gacha-summon-rays"></div><div class="gacha-summon-orb">✨</div><div class="gacha-summon-label">SUMMONING…</div><div class="small" style="position:relative;opacity:.85">どんな仲間に出会えるかな？</div></div>';
- result.scrollIntoView({behavior:"smooth",block:"center"});
+ result.innerHTML='<div class="gacha-summon-stage"><div class="gacha-summon-orb">✨</div><div class="gacha-summon-label">SUMMONING…</div><div class="small">仲間を呼び出しています</div></div>';
  try{
-  const response=await firebaseFunctions.httpsCallable("drawGacha")({familyId:currentFamilyId()});
-  const data=response.data,card=data.card;
-  result.innerHTML='<div class="gacha-result rarity-'+card.rarity+'"><div class="gacha-rarity '+card.rarity+'">'+card.rarity+'</div><div class="gacha-avatar">'+gachaImageMarkup(gachaCardById.get(card.id)||card)+'</div><div class="gacha-name">'+card.name+'</div><strong>'+card.title+'</strong><p class="muted">'+card.description+'</p><div class="success">'+(data.duplicate?"重複カード！ +"+data.pointsEarned+"ポイント":"新しいキャラクターを獲得！")+'</div></div>';
-  const revealed=result.firstElementChild;
-  if(revealed){void revealed.offsetWidth;revealed.classList.add("gacha-reveal");}
-  result.scrollIntoView({behavior:"smooth",block:"center"});
-  message.textContent=card.rarity==="SSR"?"✨ SSR登場！おめでとう！":card.rarity==="SR"?"🌙 SR登場！やったね！":"ガチャ結果がコレクションに反映されました。";
+  const callDraw=firebaseFunctions.httpsCallable("drawGacha"),results=[];
+  for(let i=0;i<drawCount;i++){const response=await callDraw({familyId:currentFamilyId()});results.push(response.data);}
+  if(drawCount===1){
+   const data=results[0],card=data.card;
+   result.innerHTML='<div class="gacha-result gacha-result-single rarity-'+card.rarity+'"><div class="gacha-rarity '+card.rarity+'">'+card.rarity+'</div><div class="gacha-avatar">'+gachaImageMarkup(gachaCardById.get(card.id)||card)+'</div><div class="gacha-name">'+esc(card.name)+'</div><strong>'+esc(card.title)+'</strong><div class="success small">'+(data.duplicate?"重複！ +"+data.pointsEarned+"ポイント":"新しいキャラクターを獲得！")+'</div></div>';
+   message.textContent=card.rarity==="SSR"?"✨ SSR登場！おめでとう！":card.rarity==="SR"?"🌙 SR登場！やったね！":"ガチャ結果がコレクションに反映されました。";
+  }else{
+   const cards=results.map(data=>{const card=data.card;return '<div class="gacha-result-mini"><div class="gacha-rarity '+card.rarity+'">'+card.rarity+'</div><div class="gacha-avatar">'+gachaImageMarkup(gachaCardById.get(card.id)||card)+'</div><div class="gacha-name">'+esc(card.name)+'</div><div class="gacha-title">'+esc(card.title)+'</div><div class="gacha-result-note '+(data.duplicate?"muted":"success")+'">'+(data.duplicate?"重複 +"+data.pointsEarned+"pt":"初獲得")+'</div></div>';}).join("");
+   const rareCount=results.filter(x=>x.card.rarity==="SR"||x.card.rarity==="SSR").length;
+   result.innerHTML='<div class="gacha-result"><strong>🎉 10連ガチャ結果</strong><div class="gacha-result-list">'+cards+'</div><div class="success small" style="margin-top:8px">SR以上 '+rareCount+'体 ／ 重複ポイント '+results.reduce((sum,x)=>sum+Number(x.pointsEarned||0),0)+' pt</div></div>';
+   message.textContent="10連が完了しました！結果を確認して、続けて引けます。";
+  }
   await refreshGacha();
  }catch(error){
   console.error("Gacha draw failed:",error);
   message.textContent=error.message||"ガチャに失敗しました。時間をおいて再度お試しください。";
   await refreshGacha();
  }finally{
-  button.textContent="🎟️ ガチャを引く";
+  button.textContent="🎟️ 1回引く";
+  if(tenButton)tenButton.textContent="🎟️ 10連（10枚）";
  }
 }
 
