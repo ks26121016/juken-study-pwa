@@ -2199,7 +2199,7 @@ async function adjustGachaResource(){
  if(!firebaseAuth.currentUser){message.textContent="Googleログインしてください。";return;}
  if(!currentFamilyId()){message.textContent="家族共有を設定してください。";return;}
  if(!Number.isSafeInteger(amount)||amount<1||amount>(target==="pity"?50:100000)){message.textContent=target==="pity"?"天井カウントは1〜50回の整数で入力してください。":"数量は1〜100000の整数で入力してください。";message.className="error small";return;}
- if(delta<0&&!confirm(amount+(target==="tickets"?"枚":"ポイント")+"を減算します。よろしいですか？"))return;
+ if(delta<0&&!confirm(amount+(target==="tickets"?"枚":target==="pity"?"回":"ポイント")+"を減算します。よろしいですか？"))return;
  button.disabled=true;message.className="muted small";message.textContent=label+"を更新しています…";
  try{
   const callable=target==="tickets"?"adjustGachaTickets":target==="pity"?"adjustGachaPityCount":"adjustCollectionPoints";
