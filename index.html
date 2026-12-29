@@ -449,7 +449,7 @@
 </div>
 <div class="muted small question-bulk-hint">検索・絞り込み後、表示中の問題をまとめて選択できます。</div>
 </div>
-<div class="question-sort-row"><label for="questionSortBy">並び替え</label><select id="questionSortBy" onchange="renderQuestions()"><option value="session">回</option><option value="createdAt">追加日</option><option value="updatedAt">更新日</option><option value="correct">正答数</option><option value="wrong">誤答数</option></select><button type="button" id="questionSortDirection" class="btn secondary small" onclick="toggleQuestionSortDirection()" aria-label="並び順を切り替え">昇順 ↑</button></div>
+<div class="question-sort-row"><label for="questionSortBy">並び替え</label><select id="questionSortBy" onchange="renderQuestions()"><option value="session">回</option><option value="createdAt">追加日</option><option value="updatedAt" selected>更新日</option><option value="correct">正答数</option><option value="wrong">誤答数</option></select><button type="button" id="questionSortDirection" class="btn secondary small" onclick="toggleQuestionSortDirection()" aria-label="並び順を切り替え">降順 ↓</button></div>
 <div id="questionList" class="card"><div class="empty">まだ問題がありません。</div></div>
 
 </section>
@@ -1469,7 +1469,7 @@ function deleteSelectedQuestions(){
  if(!confirm(ids.length+'問を削除します。この操作は取り消せません。よろしいですか？'))return;
  const remove=new Set(ids);questions=questions.filter(q=>!remove.has(q.id));ids.forEach(id=>deleteQuestionImage(id).catch(()=>{}));selectedQuestionIds.clear();persist();renderQuestions();alert(ids.length+'問を削除しました。');
 }
-let questionSortDirection='asc';
+let questionSortDirection='desc';
 function toggleQuestionSortDirection(){
  questionSortDirection=questionSortDirection==='asc'?'desc':'asc';
  renderQuestions();
@@ -1478,7 +1478,7 @@ function renderQuestions(){
  refreshQuestionFilterOptions();
  const value=id=>document.getElementById(id)?.value||'';
  const s=value('searchQuestions').toLowerCase(),subject=value('filterSubject'),grade=value('filterGrade'),session=value('filterSession'),topic=value('filterTopic'),questionType=value('filterQuestionType'),status=value('filterReview');
- const sortBy=value('questionSortBy')||'session',sortButton=document.getElementById('questionSortDirection');
+ const sortBy=value('questionSortBy')||'updatedAt',sortButton=document.getElementById('questionSortDirection');
  if(sortButton){const asc=questionSortDirection==='asc';sortButton.textContent=asc?'昇順 ↑':'降順 ↓';sortButton.setAttribute('aria-label',asc?'昇順。押すと降順':'降順。押すと昇順');}
  const sessionCollator=new Intl.Collator('ja',{numeric:true,sensitivity:'base'});
  const arr=questions.filter(q=>(subject==='すべて'||q.subject===subject)&&(!grade||grade==='すべて'||getQuestionGrade(q)===grade)&&(!session||session==='すべて'||getQuestionSession(q)===session)&&(!topic||topic==='すべて'||getQuestionTopic(q)===topic)&&(!questionType||questionType==='すべて'||(q.questionType||'word')===questionType)&&(!status||status==='すべて'||(status==='wrong'?Number(q.wrong||0)>0:status==='due'?isReviewDue(q):status==='unanswered'?Number(q.attempts||0)===0:status==='answered'?Number(q.attempts||0)>0:status==='excluded'?!!q.excludeFromQuiz:status==='included'?!q.excludeFromQuiz:status==='important'?!!q.isImportant:false))&&(`${q.question} ${q.unit} ${q.answer}`).toLowerCase().includes(s));
