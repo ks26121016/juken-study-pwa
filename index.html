@@ -2360,8 +2360,8 @@ async function resetGachaAll(){
  if(!currentFamilyId()){message.textContent="家族共有を設定してください。";return;}
  const first=confirm("【全部リセット】を実行します。\n\n家族全員のキャラクター図鑑・チケット・重複ポイント・天井カウントをすべて0にします。\n\nこの操作は取り消せません。続けますか？");
  if(!first)return;
- const second=prompt("誤操作防止のため「全部リセット」と入力してください。");
- if(second!=="全部リセット"){message.textContent="確認文字が一致しないため、リセットを中止しました。";return;}
+ const second=confirm("最終確認です。\n\n図鑑・チケット・ポイント・天井カウントがすべて0になります。\nこの家族全員に適用され、元に戻せません。\n\n本当に実行しますか？");
+ if(!second){message.textContent="リセットをキャンセルしました。";return;}
  button.disabled=true;message.className="muted small";message.textContent="図鑑・チケット・ポイント・天井カウントをリセットしています…";
  try{
   const response=await firebaseFunctions.httpsCallable("resetGachaAll")({familyId:currentFamilyId()});
