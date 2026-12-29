@@ -297,6 +297,10 @@
 .gacha-result-mini:nth-child(2n){animation-delay:.06s}.gacha-result-mini:nth-child(3n){animation-delay:.12s}
 @media(max-width:600px){.gacha-summon-stage{min-height:148px!important}.gacha-summon-stage:before{width:132px;height:132px}}
 @media(prefers-reduced-motion:reduce){.gacha-summon-rays{animation:none!important}}
+/* Keep gacha draw buttons side by side on desktop and mobile */
+.gacha-draw-actions{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;gap:8px;width:100%}
+.gacha-draw-actions>.gacha-draw-button{display:block;flex:1 1 0;width:50%;min-width:0}
+@media(max-width:600px){.gacha-draw-actions{gap:6px}.gacha-draw-actions>.gacha-draw-button{font-size:14px;padding-left:4px;padding-right:4px}}
 </style>
 </head>
 <body>
