@@ -266,6 +266,68 @@ exports.adjustGachaTickets = onCall({ region: REGION }, async (request) => {
 });
 
 
+
+/**
+ * Parent-only manual adjustment of the pity counter (0..50).
+ */
+exports.adjustGachaPityCount = onCall({ region: REGION }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
+  const uid = request.auth.uid;
+  const familyId = request.data?.familyId ? String(request.data.familyId) : "";
+  const delta = Number(request.data?.delta);
+  const reason = String(request.data?.reason ?? "").trim();
+  const memo = String(request.data?.memo ?? "").trim().slice(0, 200);
+  if (!familyId) throw new HttpsError("invalid-argument", "家族IDが必要です。");
+  if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 50) {
+    throw new HttpsError("invalid-argument", "天井カウントは1〜50回の整数で指定してください。");
+  }
+  if (!reason || reason.length > 60) {
+    throw new HttpsError("invalid-argument", "調整理由を1〜60文字で入力してください。");
+  }
+
+  const rootRef = db.collection("families").doc(familyId);
+  const memberRef = rootRef.collection("members").doc(uid);
+  const memberSnap = await memberRef.get();
+  if (!memberSnap.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
+  const role = String(memberSnap.data()?.role || "");
+  if (!["owner", "member", "parent", "guardian"].includes(role)) {
+    throw new HttpsError("permission-denied", "天井カウントの調整は保護者アカウントのみ実行できます。");
+  }
+
+  const stateRef = rootRef.collection("gacha").doc("state");
+  const historyCollection = rootRef.collection("gacha").doc("pityHistory").collection("items");
+  const logRef = historyCollection.doc();
+  return db.runTransaction(async (transaction) => {
+    const stateSnap = await transaction.get(stateRef);
+    const historySnap = await transaction.get(historyCollection.orderBy("createdAt", "desc").limit(100));
+    const state = stateSnap.data() || {};
+    const before = Number(state.pityCount || 0);
+    const after = before + delta;
+    if (after < 0) throw new HttpsError("failed-precondition", "天井カウントは0未満にできません。");
+    if (after > 50) throw new HttpsError("failed-precondition", "天井カウントは50回までです。");
+
+    transaction.set(stateRef, {
+      pityCount: after,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    if (historySnap.size >= 100) {
+      transaction.delete(historySnap.docs[historySnap.docs.length - 1].ref);
+    }
+    transaction.create(logRef, {
+      type: "manual-pity-adjustment",
+      delta,
+      before,
+      after,
+      reason,
+      memo,
+      actorUid: uid,
+      actorRole: role,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    return { before, after, delta, logId: logRef.id };
+  });
+});
+
 /**
  * Reset only the family's owned character collection.
  * Tickets, points, pity count, draw history and adjustment history are preserved.
