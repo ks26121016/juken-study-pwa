@@ -1593,7 +1593,7 @@ function clearQuestionFilters(){
  ['searchQuestions','filterSubject','filterGrade','filterSession','filterTopic','filterQuestionType','filterReview'].forEach(id=>{const el=document.getElementById(id);if(el)el.value=id==='searchQuestions'?'':'すべて'});
  renderQuestions();
 }
-function toggleQuestionExcluded(id,checked){const q=questions.find(x=>String(x.id)===String(id));if(!q)return;q.excludeFromQuiz=!!checked;if(!checked){q.reviewStreak=0;q.excludeAutoPaused=true}else{q.excludeAutoPaused=false}q.updatedAt=Date.now();persist();renderQuestions();}
+function toggleQuestionExcluded(id,checked){const q=questions.find(x=>String(x.id)===String(id));if(!q)return;q.excludeFromQuiz=!!checked;if(!checked){q.reviewStreak=0;q.excludeAutoPaused=true}else{q.excludeAutoPaused=false}persist();renderQuestions();}
 function toggleQuestionImportant(id){const q=questions.find(x=>String(x.id)===String(id));if(!q)return;q.isImportant=!q.isImportant;persist();renderQuestions();}
 
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
