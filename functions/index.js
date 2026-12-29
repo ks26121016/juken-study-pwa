@@ -118,7 +118,9 @@ const GACHA_CARDS = [
   { id: "denki-neko", name: "デンキーニャ", rarity: "R", title: "電光の発明家", emoji: "🐈", description: "しっぽの電気で不思議な道具を発明。" },
   { id: "sango", name: "サンゴロウ", rarity: "R", title: "深海の案内人", emoji: "🪸", description: "海の底に眠る秘密を知っている。" },
   { id: "luna-dragon", name: "ルナドラ", rarity: "SR", title: "月光の守護竜", emoji: "🐉", description: "努力を重ねる人の道を月明かりで照らす。" },
-  { id: "solaris", name: "ソラリス", rarity: "SSR", title: "太陽の創世鳥", emoji: "🪽", description: "新しい可能性を世界に生み出す伝説の鳥。" }
+  { id: "solaris", name: "ソラリス", rarity: "SSR", title: "太陽の創世鳥", emoji: "🪽", description: "新しい可能性を世界に生み出す伝説の鳥。" },
+  { id: "dog-001", name: "ワンたろう", rarity: "R", title: "元気な探検隊長", emoji: "🐕", description: "好奇心旺盛で、どんな場所にも元気に飛び込む探検家。" },
+  { id: "mouse-001", name: "チュウまる", rarity: "SR", title: "星降る森の魔法使い", emoji: "🐭", description: "星の魔法を使って、仲間を助ける小さな魔法使い。" }
 ];
 const RARITY_POINTS = { N: 5, R: 15, SR: 50, SSR: 200 };
 const RARITY_WEIGHT = { N: 70, R: 25, SR: 4, SSR: 1 };
