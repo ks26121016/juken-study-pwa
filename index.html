@@ -283,6 +283,20 @@
 .gacha-result-single .gacha-avatar img{width:min(34vw,120px);height:min(34vw,120px);object-fit:contain}
 .gacha-result-single .gacha-name{font-size:18px;margin:4px 0 1px}
 @media(max-width:600px){.gacha-play-card{padding:10px}.gacha-draw-actions{gap:6px}.gacha-draw-actions .gacha-draw-button{min-height:44px;padding:8px 4px;font-size:14px}.gacha-result-list{gap:5px}.gacha-result-mini{padding:6px 3px}.gacha-result-mini .gacha-avatar img{width:62px;height:62px}}
+
+/* Restore a vivid summon animation while keeping the mobile stage compact */
+.gacha-summon-stage{min-height:164px!important;padding:12px 8px!important;margin:6px 0 9px!important;background:radial-gradient(circle at 50% 45%,#fff8d8 0%,#d8ecff 38%,#8ebdf0 72%,#315f9d 100%)!important;box-shadow:inset 0 0 26px #fff9,0 0 18px #78b7ff80}
+.gacha-summon-stage:before{width:150px;height:150px;border:4px dashed #fff2a8;box-shadow:0 0 20px #fff7,0 0 38px #7bc4ff;animation:gachaSpin 1.5s linear infinite}
+.gacha-summon-stage:after{background:radial-gradient(circle at center,#fff9 0%,#ffe88a55 24%,#8bcaff33 58%,transparent 76%);animation:gachaGlow .55s ease-in-out infinite alternate}
+.gacha-summon-stage .gacha-summon-orb{font-size:clamp(64px,18vw,88px)!important;filter:drop-shadow(0 0 12px #fff) drop-shadow(0 0 24px #ffdb70)!important;animation:gachaPulse .42s ease-in-out infinite alternate, gachaReveal .5s ease-out both!important}
+.gacha-summon-stage .gacha-summon-label{color:#173b67;text-shadow:0 1px 8px #fff;font-size:13px;letter-spacing:.16em;margin:4px 0}
+.gacha-summon-caption{color:#173b67;font-weight:750;text-shadow:0 1px 5px #fff}
+.gacha-summon-rays{position:absolute;inset:-35%;background:repeating-conic-gradient(from 0deg at 50% 50%,#fff9 0deg 5deg,transparent 5deg 18deg);animation:gachaSpin 8s linear infinite;opacity:.55;pointer-events:none}
+.gacha-summon-active .gacha-summon-rays{animation-duration:3s}
+.gacha-result-mini{animation:gachaReveal .45s ease-out both}
+.gacha-result-mini:nth-child(2n){animation-delay:.06s}.gacha-result-mini:nth-child(3n){animation-delay:.12s}
+@media(max-width:600px){.gacha-summon-stage{min-height:148px!important}.gacha-summon-stage:before{width:132px;height:132px}}
+@media(prefers-reduced-motion:reduce){.gacha-summon-rays{animation:none!important}}
 </style>
 </head>
 <body>
@@ -2262,7 +2276,7 @@ async function drawGachaBatch(drawCount){
  activeButton.textContent=drawCount===10?"10連召喚中…":"召喚中…";
  message.textContent=drawCount===10?"10回分を順番に召喚しています…":"光の中からキャラクターを呼び出しています…";
  result.classList.remove("hide");
- result.innerHTML='<div class="gacha-summon-stage"><div class="gacha-summon-orb">✨</div><div class="gacha-summon-label">SUMMONING…</div><div class="small">仲間を呼び出しています</div></div>';
+ result.innerHTML='<div class="gacha-summon-stage gacha-summon-active"><div class="gacha-summon-rays"></div><div class="gacha-summon-orb">✨</div><div class="gacha-summon-label">'+(drawCount===10?"10 PULL SUMMONING…":"SUMMONING…")+'</div><div class="small gacha-summon-caption">光の中から仲間を呼び出しています</div></div>';
  try{
   const callDraw=firebaseFunctions.httpsCallable("drawGacha"),results=[];
   for(let i=0;i<drawCount;i++){const response=await callDraw({familyId:currentFamilyId()});results.push(response.data);}
