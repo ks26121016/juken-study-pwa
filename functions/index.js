@@ -120,14 +120,24 @@ const GACHA_CARDS = [
   { id: "luna-dragon", name: "ルナドラ", rarity: "SR", title: "月光の守護竜", emoji: "🐉", description: "努力を重ねる人の道を月明かりで照らす。" },
   { id: "solaris", name: "ソラリス", rarity: "SSR", title: "太陽の創世鳥", emoji: "🪽", description: "新しい可能性を世界に生み出す伝説の鳥。" },
   { id: "dog-001", name: "ワンたろう", rarity: "R", title: "元気な探検隊長", emoji: "🐕", description: "好奇心旺盛で、どんな場所にも元気に飛び込む探検家。" },
-  { id: "mouse-001", name: "チュウまる", rarity: "SR", title: "星降る森の魔法使い", emoji: "🐭", description: "星の魔法を使って、仲間を助ける小さな魔法使い。" }
+  { id: "mouse-001", name: "チュウまる", rarity: "SR", title: "星降る森の魔法使い", emoji: "🐭", description: "星の魔法を使って、仲間を助ける小さな魔法使い。" },
+  { id: "cat-001", name: "まんまるネコ", rarity: "N", title: "びっくりブーツ", emoji: "🐱", description: "黄色いブーツをはいた、いつも元気なまんまるネコ。" },
+  { id: "cat-002", name: "タワーネコ", rarity: "R", title: "のびのび長身", emoji: "🐈", description: "どこまでも背が伸びる、不思議な体のネコ。" },
+  { id: "cat-003", name: "ネコ騎士", rarity: "R", title: "どんぐりの盾", emoji: "🛡️", description: "どんぐりの盾と小さな剣で仲間を守る騎士。" },
+  { id: "cat-004", name: "ノッポネコ", rarity: "R", title: "見晴らし担当", emoji: "🦵", description: "長い脚で遠くの景色まで見渡す見張り役。" },
+  { id: "cat-005", name: "ネコ横綱", rarity: "SR", title: "満腹の横綱", emoji: "🍲", description: "土俵に立てば無敵。おなかも強さも横綱級。" },
+  { id: "cat-006", name: "ネコ忍者", rarity: "SR", title: "影走り", emoji: "🥷", description: "音もなく現れて、するりと消える忍びの達人。" },
+  { id: "cat-007", name: "ネコ女王", rarity: "SR", title: "気高き王冠", emoji: "👑", description: "気品と優しさでネコの国をまとめる女王。" },
+  { id: "cat-008", name: "メカネコ", rarity: "SSR", title: "鋼鉄の発明王", emoji: "🤖", description: "歯車仕掛けのボディで、どんな難問も解決する。" },
+  { id: "cat-009", name: "天使ネコ", rarity: "SSR", title: "祝福の翼", emoji: "😇", description: "小さな翼で舞い降り、幸運とひらめきを届ける。" },
+  { id: "cat-010", name: "ネコ神様", rarity: "UR", title: "銀河の創造主", emoji: "🌌", description: "星々を従え、宇宙のすみずみまで見守る伝説の神。" }
 ];
-const RARITY_POINTS = { N: 5, R: 15, SR: 50, SSR: 200 };
-const RARITY_WEIGHT = { N: 70, R: 25, SR: 4, SSR: 1 };
+const RARITY_POINTS = { N: 5, R: 15, SR: 50, SSR: 200, UR: 1000 };
+const RARITY_WEIGHT = { N: 70, R: 25, SR: 4, SSR: 0.9, UR: 0.1 };
 
 function chooseGachaCard(forceRare) {
   const pool = forceRare
-    ? GACHA_CARDS.filter((card) => card.rarity === "SR" || card.rarity === "SSR")
+    ? GACHA_CARDS.filter((card) => card.rarity === "SR" || card.rarity === "SSR" || card.rarity === "UR")
     : GACHA_CARDS;
   const total = pool.reduce((sum, card) => sum + RARITY_WEIGHT[card.rarity] / GACHA_CARDS.filter((x) => x.rarity === card.rarity).length, 0);
   let roll = Math.random() * total;
