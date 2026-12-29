@@ -568,7 +568,7 @@
 <div class="field" id="optionsField"><label>選択肢（選択問題の場合・1行に1つ）</label><textarea id="fOptions" placeholder="選択肢を1行に1つずつ入力"></textarea></div>
 <div class="field"><label>正解</label><textarea id="fAnswer" placeholder="例：電解質"></textarea></div>
 <div class="field"><label>解説（任意）</label><textarea id="fExplanation" placeholder="覚えておきたいポイント"></textarea></div>
-<div class="row"><button class="btn" onclick="saveQuestion()">保存する</button><button class="btn secondary" id="editorIndividualPracticeBtn" type="button" onclick="startEditorQuestionTest()">個別演習</button><button class="btn ghost" onclick="closeEditor()">キャンセル</button></div>
+<div class="row"><button class="btn" type="button" onclick="saveQuestion()">保存する</button><button class="btn secondary" type="button" onclick="saveQuestion(true)">保存して次の問題を登録</button><button class="btn secondary" id="editorIndividualPracticeBtn" type="button" onclick="startEditorQuestionTest()">個別演習</button><button class="btn ghost" type="button" onclick="closeEditor()">キャンセル</button></div>
 </div>
 <div class="question-filters card"><div class="question-filter-head"><strong>問題を絞り込む</strong><span id="questionResultCount" class="muted small">0 / 0問</span></div><input id="searchQuestions" class="question-search" placeholder="問題文・単元・正解を検索" oninput="renderQuestions()"><div class="question-filter-grid"><label>科目<select id="filterSubject" onchange="renderQuestions()"><option value="すべて">すべて</option><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></label><label>学年<select id="filterGrade" onchange="renderQuestions()"><option value="すべて">すべて</option><option>小4</option><option>小5</option><option>小6</option></select></label><label>回<select id="filterSession" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><label>単元<select id="filterTopic" onchange="renderQuestions()"><option value="すべて">すべて</option></select></label><div class="question-filter-pair"><label>回答形式<select id="filterQuestionType" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="word">単語・記述</option><option value="choice">選択問題</option><option value="multi_choice">複数選択</option></select></label><label>学習状態・出題対象<select id="filterReview" onchange="renderQuestions()"><option value="すべて">すべて</option><option value="due">復習期限</option><option value="wrong">間違えた問題</option><option value="unanswered">未出題</option><option value="answered">解答済み</option><option value="included">出題対象のみ</option><option value="excluded">出題対象外のみ</option><option value="important">重要問題のみ</option></select></label></div></div><button type="button" class="btn ghost small filter-clear" onclick="clearQuestionFilters()">条件をクリア</button></div>
 <div class="question-bulk-delete card">
@@ -1570,7 +1570,7 @@ function focusQuestionEditor(){
  setTimeout(()=>el.classList.remove('editor-attention'),1400);
 }
 function toggleOptionsField(){document.getElementById('optionsField').classList.toggle('hide',!['choice','multi_choice'].includes(document.getElementById('fQuestionType').value))}
-async function saveQuestion(){
+async function saveQuestion(saveNext=false){
  let id=document.getElementById('editId').value,type=document.getElementById('fQuestionType').value,options=document.getElementById('fOptions').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  let grade=document.getElementById('fGrade').value.trim(),session=normalizeSessionLabel(document.getElementById('fSession').value),topic=document.getElementById('fTopic').value.trim();
  let q={id:id||uid(),updatedAt:Date.now(),imageLayout:document.getElementById('fImageLayout').value||'row',subject:document.getElementById('fSubject').value,grade,session,topic,unit:[grade,session,topic].filter(Boolean).join('・'),questionType:type,options:(type==='choice'||type==='multi_choice')?options:[],question:document.getElementById('fQuestion').value.trim(),answer:document.getElementById('fAnswer').value.trim(),explanation:document.getElementById('fExplanation').value.trim(),wrong:0,attempts:0,correct:0};
@@ -1592,6 +1592,20 @@ async function saveQuestion(){
    }catch(imageCloudError){if(cloudStatus)cloudStatus.textContent="問題は保存済みですが画像のクラウド更新に失敗："+(imageCloudError.message||imageCloudError)}
   }else if((pendingQuestionImage||removeExistingQuestionImage)&&cloudStatus){cloudStatus.textContent="画像は端末に保存しました。クラウド画像の更新はGoogleログイン後に同期してください。"}
   clearEditorImageUrls();pendingQuestionImage=null;removeExistingQuestionImage=false;document.getElementById('fImage').value='';
+  if(saveNext){
+   const editor=document.getElementById('editor'),home=document.getElementById('editorHome');
+   if(home&&editor.parentElement!==home.parentElement)home.parentElement.insertBefore(editor,home.nextSibling);
+   document.getElementById('editId').value='';
+   document.getElementById('editorTitle').textContent='次の問題を追加';
+   ['fQuestion','fAnswer','fExplanation','fOptions'].forEach(fieldId=>{document.getElementById(fieldId).value=''});
+   document.getElementById('fImage').value='';
+   document.getElementById('fImageLayout').value='row';
+   renderEditorImages();toggleOptionsField();
+   editor.classList.remove('hide');
+   renderQuestions();focusQuestionEditor();
+  }else{
+   closeEditor();renderQuestions();
+  }
  }catch(err){alert('画像の保存に失敗しました。ブラウザの空き容量を確認してください。');console.error(err)}
 }
 function editQuestion(id){let q=questions.find(x=>String(x.id)===String(id));if(!q)return;const editor=document.getElementById('editor'),slot=Array.from(document.querySelectorAll('[data-edit-slot]')).find(el=>el.dataset.editSlot===String(id));if(!slot){renderQuestions();return editQuestion(id)}slot.appendChild(editor);editor.classList.remove('hide');document.getElementById('editorTitle').textContent='問題を編集';document.getElementById('editId').value=q.id;document.getElementById('fSubject').value=q.subject;document.getElementById('fGrade').value=getQuestionGrade(q);document.getElementById('fSession').value=getQuestionSession(q);document.getElementById('fTopic').value=getQuestionTopic(q);document.getElementById('fQuestion').value=q.question;document.getElementById('fAnswer').value=q.answer;document.getElementById('fExplanation').value=q.explanation;document.getElementById('fQuestionType').value=q.questionType||'word';document.getElementById('fOptions').value=(q.options||[]).join(String.fromCharCode(10));document.getElementById('fImageLayout').value=q.imageLayout||'row';toggleOptionsField();focusQuestionEditor();loadEditorImage(id)}
