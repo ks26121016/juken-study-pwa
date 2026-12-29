@@ -245,6 +245,9 @@
 #gacha button,#gacha .gacha-card,#gacha .gacha-result{touch-action:manipulation}
 .gacha-hero{background:linear-gradient(135deg,#183b67,#4c6f9d);color:#fff;border-radius:18px;padding:18px;margin-top:14px}.gacha-hero .gacha-ticket{font-size:34px;font-weight:850;line-height:1.2}.gacha-progress{height:10px;background:#ffffff40;border-radius:99px;overflow:hidden;margin:9px 0 5px}.gacha-progress>span{display:block;height:100%;background:#ffe08a;border-radius:99px}.gacha-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.gacha-stat{background:#ffffff18;border:1px solid #ffffff2b;border-radius:11px;padding:9px;min-width:0}.gacha-stat strong{display:block;font-size:18px}.gacha-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.gacha-card{border:1px solid var(--line);border-radius:14px;padding:10px 7px;text-align:center;background:#fff;min-width:0}.gacha-card .gacha-avatar{font-size:38px;line-height:1.35;min-height:54px}.gacha-card .gacha-avatar img{display:block;width:100%;max-width:150px;aspect-ratio:1.14;object-fit:cover;border-radius:10px;margin:0 auto}.gacha-card .gacha-name{font-weight:800;font-size:13px;overflow-wrap:anywhere}.gacha-card .gacha-title{font-size:10px;color:var(--muted);line-height:1.35;min-height:28px;margin-top:2px}.gacha-card .gacha-count{font-size:11px;font-weight:750;margin-top:6px;color:#40546b}.gacha-rarity{display:inline-block;border-radius:99px;padding:2px 8px;font-size:10px;font-weight:850;background:#e9eef5;color:#445}.gacha-rarity.R{background:#e0f2fe;color:#075985}.gacha-rarity.SR{background:#ede9fe;color:#6d28d9}.gacha-rarity.SSR{background:#fef3c7;color:#92400e}.gacha-history-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.gacha-history-row:last-child{border-bottom:0}.gacha-history-avatar{width:48px;height:44px;display:grid;place-items:center;font-size:26px;flex:0 0 48px}.gacha-history-avatar img{width:48px;height:44px;object-fit:cover;border-radius:8px}.gacha-summon-stage{text-align:center;padding:24px 10px;position:relative;overflow:hidden;background:radial-gradient(circle,#e8f4ff,#f8fbff);border-radius:16px;margin-top:12px}.gacha-summon-orb{font-size:62px;animation:gachaPulse 1s ease-in-out infinite alternate}.gacha-summon-label{font-weight:850;letter-spacing:.18em;margin:8px 0}.gacha-result{text-align:center;padding:18px;margin-top:12px;border-radius:16px;background:#f7faff;border:1px solid var(--line)}.gacha-result .gacha-avatar img{width:100%;max-width:210px;aspect-ratio:1.14;object-fit:cover;border-radius:14px}.gacha-result .gacha-name{font-size:23px;font-weight:900;margin:8px 0 3px}.gacha-reveal{animation:gachaReveal .55s ease-out both}@keyframes gachaPulse{from{transform:scale(.92);opacity:.75}to{transform:scale(1.08);opacity:1}}@keyframes gachaReveal{from{transform:scale(.82);opacity:0}to{transform:scale(1);opacity:1}}@media(max-width:600px){.gacha-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gacha-hero{padding:14px}.gacha-controls{gap:6px}.gacha-stat{padding:7px 5px}.gacha-stat strong{font-size:16px}}@media(prefers-reduced-motion:reduce){.gacha-summon-orb,.gacha-reveal{animation:none!important}}
 /* Keep the summoned character and effect in the visible focus */
+.gacha-reset-area{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.gacha-reset-area button{margin-top:8px}
+
 .gacha-summon-stage:before{content:"";position:absolute;width:230px;height:230px;border-radius:50%;border:3px dashed #8bbcf0;box-shadow:0 0 34px #9bcfff80;animation:gachaSpin 3s linear infinite;pointer-events:none}
 .gacha-summon-stage:after{content:"";position:absolute;inset:0;background:radial-gradient(circle at center,#ffffff00 30%,#b9dcff55 72%,#ffffff00 73%);animation:gachaGlow .9s ease-in-out infinite alternate;pointer-events:none}
 .gacha-summon-stage .gacha-summon-orb,.gacha-summon-stage .gacha-summon-label{position:relative;z-index:1}
@@ -490,6 +493,11 @@
   <div class="field"><label for="gachaAdminMemo">メモ（任意・120文字まで）</label><input id="gachaAdminMemo" type="text" maxlength="120" placeholder="補足があれば入力"></div>
   <button type="button" class="btn" id="gachaResourceAdjustBtn" onclick="adjustGachaResource()">調整を記録</button>
   <div id="gachaResourceAdjustMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">家族共有にログインすると利用できます。</div>
+  <div class="gacha-reset-area">
+   <div class="small muted">獲得済みキャラクターだけを初期化します。チケット・ポイント・天井カウント・抽選履歴は残ります。</div>
+   <button type="button" class="btn secondary" id="gachaCollectionResetBtn" onclick="resetGachaCollection()">キャラクター図鑑をリセット</button>
+   <div id="gachaCollectionResetMessage" class="muted small" role="status" aria-live="polite"></div>
+  </div>
  </div>
  <div class="section-title">操作履歴</div>
  <div class="card" id="gachaOperationHistory"><div class="empty">操作履歴はありません。</div></div>
@@ -2129,12 +2137,13 @@ async function refreshGacha(){
  message.textContent="家族のコレクションを読み込み中…";button.disabled=true;
  try{
   const root=firestore.collection("families").doc(familyId),gacha=root.collection("gacha");
-  const [stateSnap,collectionSnap,historySnap,pointHistorySnap,ticketHistorySnap]=await Promise.all([
+  const [stateSnap,collectionSnap,historySnap,pointHistorySnap,ticketHistorySnap,collectionHistorySnap]=await Promise.all([
    gacha.doc("state").get(),
    gacha.doc("collection").collection("cards").get(),
    gacha.doc("history").collection("items").orderBy("createdAt","desc").limit(20).get(),
    gacha.doc("pointHistory").collection("items").orderBy("createdAt","desc").limit(30).get(),
-   gacha.doc("ticketHistory").collection("items").orderBy("createdAt","desc").limit(30).get()
+   gacha.doc("ticketHistory").collection("items").orderBy("createdAt","desc").limit(30).get(),
+   gacha.doc("collectionHistory").collection("items").orderBy("createdAt","desc").limit(20).get()
   ]);
   const state=stateSnap.exists?stateSnap.data():{};
   const tickets=Number(state.tickets||0),pity=Number(state.pityCount||0);
@@ -2157,6 +2166,10 @@ async function refreshGacha(){
   pointHistorySnap.docs.forEach(doc=>{
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"",delta=Number(item.delta||0);
    operations.push({timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="list-item"><div class="between"><strong>ポイント：'+esc(item.reason||"調整")+'</strong><strong class="'+(delta>=0?"success":"error")+'">'+(delta>0?"+":"")+delta+' pt</strong></div><div class="muted small">'+time+' ・ '+Number(item.before||0)+' pt → '+Number(item.after||0)+' pt</div>'+(item.memo?'<div class="small" style="margin-top:4px;white-space:pre-wrap">'+esc(item.memo)+'</div>':'')+'</div>'});
+  });
+  collectionHistorySnap.docs.forEach(doc=>{
+   const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"";
+   operations.push({timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="list-item"><div class="between"><strong>図鑑リセット</strong><strong>'+Number(item.deletedCount||0)+'体を初期化</strong></div><div class="muted small">'+time+' ・ チケット・ポイント・天井カウントは保持</div></div>'});
   });
   ticketHistorySnap.docs.forEach(doc=>{
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"",delta=Number(item.delta||0);
@@ -2191,6 +2204,24 @@ async function adjustGachaResource(){
   await refreshGacha();
  }catch(error){
   console.error("Gacha resource adjustment failed:",error);message.className="error small";message.textContent=error.message||label+"を更新できませんでした。";
+ }finally{button.disabled=false;}
+}
+async function resetGachaCollection(){
+ const button=document.getElementById("gachaCollectionResetBtn");
+ const message=document.getElementById("gachaCollectionResetMessage");
+ if(!firebaseAuth.currentUser){message.textContent="Googleログインしてください。";return;}
+ if(!currentFamilyId()){message.textContent="家族共有を設定してください。";return;}
+ if(!confirm("獲得済みキャラクターの図鑑をリセットします。\n\nチケット・ポイント・天井カウント・抽選履歴は残ります。実行しますか？"))return;
+ if(!confirm("この操作は取り消せません。家族全員の図鑑から獲得済みキャラクターが削除されます。本当にリセットしますか？"))return;
+ button.disabled=true;message.className="muted small";message.textContent="図鑑をリセットしています…";
+ try{
+  const response=await firebaseFunctions.httpsCallable("resetGachaCollection")({familyId:currentFamilyId()});
+  message.className="success small";
+  message.textContent="図鑑をリセットしました（"+Number(response.data.deletedCount||0)+"体）。チケット・ポイント・天井カウントは保持されています。";
+  await refreshGacha();
+ }catch(error){
+  console.error("Gacha collection reset failed:",error);
+  message.className="error small";message.textContent=error.message||"図鑑をリセットできませんでした。";
  }finally{button.disabled=false;}
 }
 async function drawOneGacha(){
