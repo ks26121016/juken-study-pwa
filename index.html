@@ -1418,7 +1418,7 @@ async function saveQuestion(){
  try{
   let old=id?questions.find(x=>x.id===id):null;
   q.createdAt=Number(old?.createdAt)||Date.now();q.updatedAt=Date.now();
-  if(old){q.wrong=old.wrong;q.attempts=old.attempts;q.correct=old.correct;q.excludeFromQuiz=!!old.excludeFromQuiz;q.reviewStreak=Number(old.reviewStreak)||0}
+  if(old){q.wrong=old.wrong;q.attempts=old.attempts;q.correct=old.correct;q.excludeFromQuiz=!!old.excludeFromQuiz;q.isImportant=!!old.isImportant;q.reviewStreak=Number(old.reviewStreak)||0}
   if(pendingQuestionImage)await putQuestionImage(q.id,pendingQuestionImage);
   if(removeExistingQuestionImage)await deleteQuestionImage(q.id);
   q.hasImage=!!pendingQuestionImage||(!removeExistingQuestionImage&&!!(old&&old.hasImage));
