@@ -2178,6 +2178,7 @@ async function refreshGacha(){
   const owned=collectionSnap.docs.map(doc=>({id:doc.id,...doc.data()}));
   renderGachaCollection(owned);
   button.disabled=tickets<1;
+  if(tenButton)tenButton.disabled=tickets<10;
   message.textContent=tickets>0?"チケットを使ってガチャを引けます。":"チケットがありません。家族全体で1日5問の重複しない正解を目指しましょう。";
   const operations=[];
   historySnap.docs.forEach(doc=>{
