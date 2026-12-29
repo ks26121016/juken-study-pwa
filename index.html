@@ -229,8 +229,12 @@
 .question-filter-pair label,.question-filter-pair select{min-width:0}
 .question-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .question-row{position:relative}
-.question-row-content{padding-right:62px}
-.question-excluded-toggle{position:absolute;top:8px;right:2px;z-index:2}
+.question-row-content{padding-right:112px}
+.question-row-flags{position:absolute;top:7px;right:2px;z-index:2;display:flex;align-items:center;gap:7px}
+.question-important-toggle{border:0;background:transparent;color:#9aa3ad;font-size:25px;line-height:1;min-width:28px;min-height:28px;padding:0;cursor:pointer}
+.question-important-toggle.active{color:#e2a400}
+.question-excluded-toggle{position:static;display:inline-flex;align-items:center;gap:3px}
+@media(max-width:600px){.question-row-content{padding-right:105px}.question-row-flags{top:6px;right:0;gap:5px}.question-important-toggle{font-size:23px;min-width:26px;min-height:26px}}
 @media(max-width:600px){
  .question-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .question-filter-pair label{font-size:11px}
