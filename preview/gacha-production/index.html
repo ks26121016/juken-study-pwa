@@ -67,7 +67,7 @@ async function resolveFamily(user){
 }
 function watchFamily(fid){
  clearSubs();const gacha=db.collection("families").doc(fid).collection("gacha");
- unsubs.push(gacha.doc("state").onSnapshot(doc=>{state=doc.exists?doc.data():{tickets:0,collectionPoints:0,pityCount:0};render();status("ガチャ情報を家族間で同期中です。")},e=>status("ガチャ情報の同期に失敗: "+e.message,true)));
+ unsubs.push(gacha.doc("state").onSnapshot(doc=>{state=doc.exists?doc.data():{tickets:0,collectionPoints:0,pityCount:0};render();status("同期済み・家族の最新データを自動反映中です。")},e=>status("ガチャ情報の同期に失敗: "+e.message,true)));
  unsubs.push(gacha.doc("collection").collection("cards").onSnapshot(snap=>{cards=snap.docs.map(d=>({id:d.id,...d.data()}));render()},e=>status("図鑑の同期に失敗: "+e.message,true)));
  unsubs.push(gacha.doc("history").collection("items").orderBy("createdAt","desc").limit(20).onSnapshot(snap=>{
   $("history").innerHTML=snap.empty?"履歴はありません。":snap.docs.map(d=>{const x=d.data();return "<div>"+(x.emoji||"🎁")+" "+(x.name||"抽選")+" · "+(x.rarity||"")+" · "+(x.duplicate?"重複 +"+(x.pointsEarned||0)+"pt":"新規獲得")+"</div>"}).join("");
