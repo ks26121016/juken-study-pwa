@@ -351,6 +351,23 @@
 .gacha-draw-actions{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;gap:8px;width:100%}
 .gacha-draw-actions>.gacha-draw-button{display:block;flex:1 1 0;width:50%;min-width:0}
 @media(max-width:600px){.gacha-draw-actions{gap:6px}.gacha-draw-actions>.gacha-draw-button{font-size:14px;padding-left:4px;padding-right:4px}}
+
+/* Final gacha UX fix: scroll target + clearly distinct, fast repeating 10-pull effect */
+#gachaResult{scroll-margin-top:84px}
+.gacha-ten-summon{overflow:hidden!important;min-height:174px!important;background:radial-gradient(circle at 50% 48%,#fff 0%,#ffe9a6 18%,#c8a5ff 48%,#50318f 100%)!important;box-shadow:inset 0 0 38px #fff9,0 0 24px #9d73ff!important}
+.gacha-ten-summon:before{width:190px!important;height:190px!important;border:3px dotted #fff!important;box-shadow:0 0 22px #fff,0 0 55px #ffcf58!important;animation:gachaTenRingFast .24s linear infinite!important}
+.gacha-ten-summon:after{background:radial-gradient(circle,#fff 0%,#ffe78b88 16%,#d7aaff55 42%,transparent 72%)!important;animation:gachaTenFlashFast .24s ease-in-out infinite!important}
+.gacha-ten-burst{position:absolute;inset:-45%;pointer-events:none;z-index:1;background:repeating-conic-gradient(from 0deg at 50% 50%,#fff 0deg 2deg,transparent 2deg 13deg,#ffd76b99 13deg 15deg,transparent 15deg 26deg);mix-blend-mode:screen;animation:gachaTenBurstSpin .24s linear infinite}
+.gacha-ten-summon .gacha-ten-light{font-size:26px!important;color:#fff!important;text-shadow:0 0 7px #fff,0 0 18px #ffe15c,0 0 28px #ff8c35!important;animation:gachaTenSpiralFast .205s cubic-bezier(.2,.8,.2,1) infinite!important}
+.gacha-ten-summon .gacha-summon-orb{font-size:clamp(76px,23vw,112px)!important;z-index:4!important;animation:gachaTenCoreFast .24s ease-in-out infinite alternate!important;filter:drop-shadow(0 0 18px #fff) drop-shadow(0 0 34px #ffce4b)!important}
+.gacha-ten-summon .gacha-summon-label,.gacha-ten-summon .gacha-summon-caption{z-index:4!important;color:#fff!important;text-shadow:0 1px 5px #39215f,0 0 8px #39215f!important}
+@keyframes gachaTenBurstSpin{to{transform:rotate(360deg) scale(1.08)}}
+@keyframes gachaTenRingFast{0%{transform:scale(.45) rotate(0);opacity:.15}50%{transform:scale(1.12) rotate(180deg);opacity:1}100%{transform:scale(.45) rotate(360deg);opacity:.15}}
+@keyframes gachaTenFlashFast{0%,100%{opacity:.12}50%{opacity:.8}}
+@keyframes gachaTenSpiralFast{0%{transform:translate(var(--sx),var(--sy)) scale(.25) rotate(-120deg);opacity:0}45%{opacity:1}100%{transform:translate(0,0) scale(1.45) rotate(240deg);opacity:0}}
+@keyframes gachaTenCoreFast{from{transform:scale(.72) rotate(-8deg)}to{transform:scale(1.28) rotate(8deg)}}
+@media(prefers-reduced-motion:reduce){.gacha-ten-burst,.gacha-ten-summon:before,.gacha-ten-summon:after,.gacha-ten-summon .gacha-ten-light,.gacha-ten-summon .gacha-summon-orb{animation:none!important}}
+
 </style>
 </head>
 <body>
@@ -2332,10 +2349,11 @@ async function drawGachaBatch(drawCount){
  result.classList.remove("hide");
  if(drawCount===10){
   const lights=Array.from({length:10},(_,i)=>'<span aria-hidden="true" class="gacha-ten-light light-'+(i+1)+'">✦</span>').join("");
-  result.innerHTML='<div class="gacha-summon-stage gacha-summon-active gacha-ten-summon"><div class="gacha-summon-rays"></div><div class="gacha-ten-lights">'+lights+'</div><div class="gacha-summon-orb">✨</div><div class="gacha-summon-label">10個の光が集結！</div><div class="small gacha-summon-caption">光から仲間を召喚中</div></div>';
+  result.innerHTML='<div class="gacha-summon-stage gacha-summon-active gacha-ten-summon"><div class="gacha-summon-rays"></div><div class="gacha-ten-burst" aria-hidden="true"></div><div class="gacha-ten-lights">'+lights+'</div><div class="gacha-summon-orb">🌟</div><div class="gacha-summon-label">10個の光が集結！</div><div class="small gacha-summon-caption">光が渦を巻いて仲間に変わる！</div></div>';
  }else{
   result.innerHTML='<div class="gacha-summon-stage gacha-summon-active"><div class="gacha-summon-rays"></div><div class="gacha-summon-orb">✨</div><div class="gacha-summon-label">SUMMONING…</div><div class="small gacha-summon-caption">光の中から仲間を呼び出しています</div></div>';
  }
+ requestAnimationFrame(()=>result.scrollIntoView({behavior:"smooth",block:"center"}));
  try{
   const callDraw=firebaseFunctions.httpsCallable("drawGacha"),results=[];
   for(let i=0;i<drawCount;i++){const response=await callDraw({familyId:currentFamilyId()});results.push(response.data);}
