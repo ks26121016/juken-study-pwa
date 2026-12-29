@@ -486,18 +486,19 @@
  #questionList .question-row-actions{grid-column:1/-1;grid-row:2;min-width:0}
  #fImagePreview,#quizQuestionImage{
   display:grid;
-  grid-template-columns:minmax(0,1fr)!important;
   width:100%;
   max-width:100%;
   min-width:0;
   overflow:visible;
+  /* Keep the column count selected in imageGridStyle(). */
  }
  #fImagePreview img,#quizQuestionImage img{
   display:block;
   width:100%;
-  height:auto;
+  height:min(30vh,220px);
   max-width:100%;
-  max-height:55vh;
+  max-height:220px;
+  min-height:0;
   object-fit:contain;
   object-position:center;
  }
