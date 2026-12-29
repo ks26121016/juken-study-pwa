@@ -2117,16 +2117,18 @@ async function refreshGacha(){
  const message=document.getElementById("gachaMessage"),button=document.getElementById("gachaDrawBtn");
  if(!message||!button)return;
  const user=firebaseAuth.currentUser,familyId=currentFamilyId();
- if(!user){message.textContent="Googleログイン後に利用できます。";button.disabled=true;renderGachaCollection([]);document.getElementById("gachaOperationHistory").innerHTML='<div class="empty">ログインすると操作履歴を表示します。</div>';return;}
- if(!familyId){message.textContent="「その他」から家族共有を設定すると、家族共通ガチャを利用できます。";button.disabled=true;renderGachaCollection([]);document.getElementById("gachaOperationHistory").innerHTML='<div class="empty">家族共有の設定後に履歴を表示します。</div>';return;}
+ const operationHost=document.getElementById("gachaOperationHistory");
+ if(!user){message.textContent="Googleログイン後に利用できます。";button.disabled=true;renderGachaCollection([]);if(operationHost)operationHost.innerHTML='<div class="empty">ログインすると操作履歴を表示します。</div>';return;}
+ if(!familyId){message.textContent="「その他」から家族共有を設定すると、家族共通ガチャを利用できます。";button.disabled=true;renderGachaCollection([]);if(operationHost)operationHost.innerHTML='<div class="empty">家族共有の設定後に履歴を表示します。</div>';return;}
  message.textContent="家族のコレクションを読み込み中…";button.disabled=true;
  try{
-  const root=firestore.collection("families").doc(familyId);
-  const [stateSnap,collectionSnap,historySnap,pointHistorySnap]=await Promise.all([
-   root.collection("gacha").doc("state").get(),
-   root.collection("gacha").doc("collection").collection("cards").get(),
-   root.collection("gacha").doc("history").collection("items").orderBy("createdAt","desc").limit(20).get(),
-   root.collection("gacha").doc("pointHistory").collection("items").orderBy("createdAt","desc").limit(30).get()
+  const root=firestore.collection("families").doc(familyId),gacha=root.collection("gacha");
+  const [stateSnap,collectionSnap,historySnap,pointHistorySnap,ticketHistorySnap]=await Promise.all([
+   gacha.doc("state").get(),
+   gacha.doc("collection").collection("cards").get(),
+   gacha.doc("history").collection("items").orderBy("createdAt","desc").limit(20).get(),
+   gacha.doc("pointHistory").collection("items").orderBy("createdAt","desc").limit(30).get(),
+   gacha.doc("ticketHistory").collection("items").orderBy("createdAt","desc").limit(30).get()
   ]);
   const state=stateSnap.exists?stateSnap.data():{};
   const tickets=Number(state.tickets||0),pity=Number(state.pityCount||0);
@@ -2141,41 +2143,48 @@ async function refreshGacha(){
   renderGachaCollection(owned);
   button.disabled=tickets<1;
   message.textContent=tickets>0?"チケットを使ってガチャを引けます。":"チケットがありません。家族全体で1日5問の重複しない正解を目指しましょう。";
-  const historyRows=historySnap.docs.map(doc=>{
+  const operations=[];
+  historySnap.docs.forEach(doc=>{
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"";
-   return {timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="gacha-history-row"><div class="gacha-history-avatar">'+(gachaCardById.has(item.cardId)?gachaImageMarkup(gachaCardById.get(item.cardId)):(item.emoji||"✨"))+'</div><div style="min-width:0;flex:1"><strong>'+esc(item.name||"抽選")+'</strong> <span class="gacha-rarity '+esc(item.rarity||"")+'">'+esc(item.rarity||"")+'</span><div class="muted small">'+time+(item.duplicate?"・重複 +"+Number(item.pointsEarned||0)+"pt":"・初獲得")+(item.guaranteed?"・天井":"")+'</div></div></div>'};
+   operations.push({timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="gacha-history-row"><div class="gacha-history-avatar">'+(gachaCardById.has(item.cardId)?gachaImageMarkup(gachaCardById.get(item.cardId)):(item.emoji||"✨"))+'</div><div style="min-width:0;flex:1"><strong>ガチャ：'+esc(item.name||"キャラクター")+'</strong> <span class="gacha-rarity '+esc(item.rarity||"")+'">'+esc(item.rarity||"")+'</span><div class="muted small">'+time+(item.duplicate?"・重複 +"+Number(item.pointsEarned||0)+"pt":"・初獲得")+(item.guaranteed?"・天井":"")+'</div></div></div>'});
   });
-  const pointRows=pointHistorySnap.docs.map(doc=>{
+  pointHistorySnap.docs.forEach(doc=>{
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"",delta=Number(item.delta||0);
-   return {timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="list-item"><div class="between"><strong>'+esc(item.reason||"ポイント調整")+'</strong><strong class="'+(delta>=0?"success":"error")+'">'+(delta>0?"+":"")+delta+' pt</strong></div><div class="muted small">'+time+' ・ '+Number(item.before||0)+' pt → '+Number(item.after||0)+' pt</div>'+(item.memo?'<div class="small" style="margin-top:4px;white-space:pre-wrap">'+esc(item.memo)+'</div>':'')+'</div>'};
+   operations.push({timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="list-item"><div class="between"><strong>ポイント：'+esc(item.reason||"調整")+'</strong><strong class="'+(delta>=0?"success":"error")+'">'+(delta>0?"+":"")+delta+' pt</strong></div><div class="muted small">'+time+' ・ '+Number(item.before||0)+' pt → '+Number(item.after||0)+' pt</div>'+(item.memo?'<div class="small" style="margin-top:4px;white-space:pre-wrap">'+esc(item.memo)+'</div>':'')+'</div>'});
   });
-  const operations=[...historyRows,...pointRows].sort((a,b)=>b.timeValue-a.timeValue);
-  document.getElementById("gachaOperationHistory").innerHTML=operations.length?operations.map(x=>x.html).join(""):'<div class="empty">操作履歴はありません。</div>';
+  ticketHistorySnap.docs.forEach(doc=>{
+   const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"",delta=Number(item.delta||0);
+   operations.push({timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="list-item"><div class="between"><strong>チケット：'+esc(item.reason||"調整")+'</strong><strong class="'+(delta>=0?"success":"error")+'">'+(delta>0?"+":"")+delta+' 枚</strong></div><div class="muted small">'+time+' ・ '+Number(item.before||0)+' 枚 → '+Number(item.after||0)+' 枚</div>'+(item.memo?'<div class="small" style="margin-top:4px;white-space:pre-wrap">'+esc(item.memo)+'</div>':'')+'</div>'});
+  });
+  operations.sort((a,b)=>b.timeValue-a.timeValue);
+  if(operationHost)operationHost.innerHTML=operations.length?operations.map(x=>x.html).join(""):'<div class="empty">操作履歴はありません。</div>';
  }catch(error){
   console.error("Gacha refresh failed:",error);
   message.textContent="ガチャ情報を読み込めませんでした。家族共有とクラウド接続を確認してください。";
   button.disabled=true;
  }
 }
-async function adjustGachaPoints(){
- const button=document.getElementById("gachaPointAdjustBtn"),message=document.getElementById("gachaPointAdjustMessage");
+async function adjustGachaResource(){
+ const button=document.getElementById("gachaResourceAdjustBtn"),message=document.getElementById("gachaResourceAdjustMessage");
+ const target=document.getElementById("gachaAdminTarget").value;
  const amount=Number(document.getElementById("gachaAdminAmount").value);
  const direction=Number(document.getElementById("gachaAdminDirection").value);
  const reason=document.getElementById("gachaAdminReason").value;
  const memo=document.getElementById("gachaAdminMemo").value.trim();
- const delta=amount*direction;
+ const delta=amount*direction,label=target==="tickets"?"チケット":"ポイント";
  if(!firebaseAuth.currentUser){message.textContent="Googleログインしてください。";return;}
  if(!currentFamilyId()){message.textContent="家族共有を設定してください。";return;}
- if(!Number.isSafeInteger(amount)||amount<1||amount>100000){message.textContent="1〜100000の整数を入力してください。";message.className="error small";return;}
- if(delta<0&&!confirm(amount+"ポイントを減算します。よろしいですか？"))return;
- button.disabled=true;message.className="muted small";message.textContent="ポイントを更新しています…";
+ if(!Number.isSafeInteger(amount)||amount<1||amount>100000){message.textContent="数量は1〜100000の整数で入力してください。";message.className="error small";return;}
+ if(delta<0&&!confirm(amount+(target==="tickets"?"枚":"ポイント")+"を減算します。よろしいですか？"))return;
+ button.disabled=true;message.className="muted small";message.textContent=label+"を更新しています…";
  try{
-  const response=await firebaseFunctions.httpsCallable("adjustCollectionPoints")({familyId:currentFamilyId(),delta,reason,memo});
-  message.className="success small";message.textContent="調整を記録しました："+response.data.before+" pt → "+response.data.after+" pt";
+  const callable=target==="tickets"?"adjustGachaTickets":"adjustCollectionPoints";
+  const response=await firebaseFunctions.httpsCallable(callable)({familyId:currentFamilyId(),delta,reason,memo});
+  message.className="success small";message.textContent="調整を記録しました："+response.data.before+(target==="tickets"?" 枚":" pt")+" → "+response.data.after+(target==="tickets"?" 枚":" pt");
   document.getElementById("gachaAdminMemo").value="";
   await refreshGacha();
  }catch(error){
-  console.error("Point adjustment failed:",error);message.className="error small";message.textContent=error.message||"ポイントを更新できませんでした。";
+  console.error("Gacha resource adjustment failed:",error);message.className="error small";message.textContent=error.message||label+"を更新できませんでした。";
  }finally{button.disabled=false;}
 }
 async function drawOneGacha(){
@@ -2185,12 +2194,14 @@ async function drawOneGacha(){
  button.disabled=true;button.textContent="召喚中…";message.textContent="光の中からキャラクターを呼び出しています…";
  result.classList.remove("hide");
  result.innerHTML='<div class="gacha-summon-stage"><div class="gacha-summon-rays"></div><div class="gacha-summon-orb">✨</div><div class="gacha-summon-label">SUMMONING…</div><div class="small" style="position:relative;opacity:.85">どんな仲間に出会えるかな？</div></div>';
+ result.scrollIntoView({behavior:"smooth",block:"center"});
  try{
   const response=await firebaseFunctions.httpsCallable("drawGacha")({familyId:currentFamilyId()});
   const data=response.data,card=data.card;
   result.innerHTML='<div class="gacha-result rarity-'+card.rarity+'"><div class="gacha-rarity '+card.rarity+'">'+card.rarity+'</div><div class="gacha-avatar">'+gachaImageMarkup(gachaCardById.get(card.id)||card)+'</div><div class="gacha-name">'+card.name+'</div><strong>'+card.title+'</strong><p class="muted">'+card.description+'</p><div class="success">'+(data.duplicate?"重複カード！ +"+data.pointsEarned+"ポイント":"新しいキャラクターを獲得！")+'</div></div>';
   const revealed=result.firstElementChild;
   if(revealed){void revealed.offsetWidth;revealed.classList.add("gacha-reveal");}
+  result.scrollIntoView({behavior:"smooth",block:"center"});
   message.textContent=card.rarity==="SSR"?"✨ SSR登場！おめでとう！":card.rarity==="SR"?"🌙 SR登場！やったね！":"ガチャ結果がコレクションに反映されました。";
   await refreshGacha();
  }catch(error){
