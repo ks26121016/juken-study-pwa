@@ -118,7 +118,37 @@ async function main() {
     .collection("items").get();
   assert.equal(history.size, 100, "point adjustment history should retain only 100 records");
 
-  console.log("PASS: family member auth, 5 unique correct answers -> ticket, duplicate guard, draw, point adjustments, negative balance guard, 100-entry history retention");
+  const ticketAdded = await callFunction("adjustGachaTickets", owner.idToken, {
+    familyId, delta: 10, reason: "CI ticket addition", memo: "add tickets"
+  });
+  assert.equal(ticketAdded.before, 0);
+  assert.equal(ticketAdded.after, 10);
+
+  const ticketSubtracted = await callFunction("adjustGachaTickets", member.idToken, {
+    familyId, delta: -4, reason: "CI ticket subtraction"
+  });
+  assert.equal(ticketSubtracted.before, 10);
+  assert.equal(ticketSubtracted.after, 6);
+
+  await assert.rejects(
+    callFunction("adjustGachaTickets", owner.idToken, {
+      familyId, delta: -100, reason: "Must reject negative ticket balance"
+    }),
+    /チケット残高が不足/
+  );
+
+  for (let i = 0; i < 101; i += 1) {
+    await callFunction("adjustGachaTickets", owner.idToken, {
+      familyId, delta: 1, reason: `Ticket retention test ${i}`
+    });
+  }
+  const ticketHistory = await family.collection("gacha").doc("ticketHistory")
+    .collection("items").get();
+  assert.equal(ticketHistory.size, 100, "ticket adjustment history should retain only 100 records");
+
+  const finalState = await family.collection("gacha").doc("state").get();
+  assert.equal(finalState.data().tickets, 107);
+  console.log("PASS: family member auth, 5 unique correct answers -> ticket, duplicate guard, draw, point and ticket adjustments, negative balance guards, 100-entry history retention");
 }
 
 main().catch((error) => {
