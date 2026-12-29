@@ -244,6 +244,19 @@
 #gacha{touch-action:manipulation}
 #gacha button,#gacha .gacha-card,#gacha .gacha-result{touch-action:manipulation}
 .gacha-hero{background:linear-gradient(135deg,#183b67,#4c6f9d);color:#fff;border-radius:18px;padding:18px;margin-top:14px}.gacha-hero .gacha-ticket{font-size:34px;font-weight:850;line-height:1.2}.gacha-progress{height:10px;background:#ffffff40;border-radius:99px;overflow:hidden;margin:9px 0 5px}.gacha-progress>span{display:block;height:100%;background:#ffe08a;border-radius:99px}.gacha-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.gacha-stat{background:#ffffff18;border:1px solid #ffffff2b;border-radius:11px;padding:9px;min-width:0}.gacha-stat strong{display:block;font-size:18px}.gacha-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.gacha-card{border:1px solid var(--line);border-radius:14px;padding:10px 7px;text-align:center;background:#fff;min-width:0}.gacha-card .gacha-avatar{font-size:38px;line-height:1.35;min-height:54px}.gacha-card .gacha-avatar img{display:block;width:100%;max-width:150px;aspect-ratio:1.14;object-fit:cover;border-radius:10px;margin:0 auto}.gacha-card .gacha-name{font-weight:800;font-size:13px;overflow-wrap:anywhere}.gacha-card .gacha-title{font-size:10px;color:var(--muted);line-height:1.35;min-height:28px;margin-top:2px}.gacha-card .gacha-count{font-size:11px;font-weight:750;margin-top:6px;color:#40546b}.gacha-rarity{display:inline-block;border-radius:99px;padding:2px 8px;font-size:10px;font-weight:850;background:#e9eef5;color:#445}.gacha-rarity.R{background:#e0f2fe;color:#075985}.gacha-rarity.SR{background:#ede9fe;color:#6d28d9}.gacha-rarity.SSR{background:#fef3c7;color:#92400e}.gacha-history-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.gacha-history-row:last-child{border-bottom:0}.gacha-history-avatar{width:48px;height:44px;display:grid;place-items:center;font-size:26px;flex:0 0 48px}.gacha-history-avatar img{width:48px;height:44px;object-fit:cover;border-radius:8px}.gacha-summon-stage{text-align:center;padding:24px 10px;position:relative;overflow:hidden;background:radial-gradient(circle,#e8f4ff,#f8fbff);border-radius:16px;margin-top:12px}.gacha-summon-orb{font-size:62px;animation:gachaPulse 1s ease-in-out infinite alternate}.gacha-summon-label{font-weight:850;letter-spacing:.18em;margin:8px 0}.gacha-result{text-align:center;padding:18px;margin-top:12px;border-radius:16px;background:#f7faff;border:1px solid var(--line)}.gacha-result .gacha-avatar img{width:100%;max-width:210px;aspect-ratio:1.14;object-fit:cover;border-radius:14px}.gacha-result .gacha-name{font-size:23px;font-weight:900;margin:8px 0 3px}.gacha-reveal{animation:gachaReveal .55s ease-out both}@keyframes gachaPulse{from{transform:scale(.92);opacity:.75}to{transform:scale(1.08);opacity:1}}@keyframes gachaReveal{from{transform:scale(.82);opacity:0}to{transform:scale(1);opacity:1}}@media(max-width:600px){.gacha-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gacha-hero{padding:14px}.gacha-controls{gap:6px}.gacha-stat{padding:7px 5px}.gacha-stat strong{font-size:16px}}@media(prefers-reduced-motion:reduce){.gacha-summon-orb,.gacha-reveal{animation:none!important}}
+/* Keep the summoned character and effect in the visible focus */
+.gacha-play-card{padding:14px}
+.gacha-play-heading{text-align:center;margin-bottom:8px}
+.gacha-draw-button{display:block;width:100%;min-height:54px;font-size:17px;font-weight:850;letter-spacing:.02em;box-shadow:0 5px 0 #173b6750;transition:transform .12s,box-shadow .12s}
+.gacha-draw-button:active{transform:translateY(3px);box-shadow:0 2px 0 #173b6750}
+.gacha-play-card #gachaResult{scroll-margin-top:100px}
+.gacha-summon-stage{min-height:210px;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:18px 12px;margin:8px 0 12px}
+.gacha-summon-stage .gacha-summon-orb{font-size:clamp(76px,22vw,112px);filter:drop-shadow(0 0 18px #8fc7ff);animation:gachaPulse .65s ease-in-out infinite alternate}
+.gacha-result{margin:8px 0 14px;padding:18px 12px}
+.gacha-result .gacha-avatar{margin:8px auto;display:flex;justify-content:center;align-items:center;min-height:180px}
+.gacha-result .gacha-avatar img{display:block;width:min(74vw,280px);max-width:280px;aspect-ratio:1/1;object-fit:contain;border-radius:18px;background:#fff}
+.gacha-result.gacha-reveal{animation:gachaReveal .65s cubic-bezier(.16,1,.3,1) both}
+@media(max-width:600px){.gacha-admin-grid{grid-template-columns:1fr 1fr}.gacha-play-card{padding:12px}.gacha-result .gacha-avatar{min-height:160px}}
 </style>
 </head>
 <body>
@@ -450,31 +463,31 @@
   </div>
   <div class="small" style="margin-top:8px;opacity:.85" id="gachaPityHint">SR以上確定まであと50回</div>
  </div>
- <div class="card" style="margin-top:12px">
-  <div class="between"><div><strong>1回ガチャ</strong><div class="muted small">チケット1枚でキャラクターを1体獲得</div></div><button type="button" class="btn" id="gachaDrawBtn" onclick="drawOneGacha()" disabled>🎟️ ガチャを引く</button></div>
-  <div class="muted small" style="margin-top:9px">排出率：N 70% ／ R 25% ／ SR 4% ／ SSR 1%。50回連続でSR以上が出ない場合、次回はSR以上確定。</div>
-  <div id="gachaMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">家族共有にログインすると利用できます。</div>
+ <div class="card gacha-play-card" style="margin-top:12px">
+  <div class="gacha-play-heading"><strong>1回ガチャ</strong><div class="muted small">チケット1枚でキャラクターを1体獲得</div></div>
   <div id="gachaResult" class="hide"></div>
+  <button type="button" class="btn gacha-draw-button" id="gachaDrawBtn" onclick="drawOneGacha()" disabled>🎟️ ガチャを引く</button>
+  <div id="gachaMessage" class="muted small" role="status" aria-live="polite" style="margin-top:10px">家族共有にログインすると利用できます。</div>
+  <div class="muted small" style="margin-top:9px">排出率：N 70% ／ R 25% ／ SR 4% ／ SSR 1%。50回連続でSR以上が出ない場合、次回はSR以上確定。</div>
  </div>
+ <div class="section-title">キャラクター図鑑</div>
+ <div id="gachaCollection" class="gacha-grid"></div>
  <div class="section-title">保護者向け管理</div>
  <div class="card" id="gachaPointAdmin">
-  <div class="muted small">保護者アカウントでポイントを調整できます。操作は家族共通の履歴に記録されます。</div>
+  <div class="muted small">保護者アカウントでポイント・チケットを調整できます。操作は家族共通の履歴に記録されます。</div>
   <div class="gacha-admin-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
-   <div class="field"><label for="gachaAdminAmount">ポイント数</label><input id="gachaAdminAmount" type="number" min="1" max="100000" step="1" value="1" inputmode="numeric"></div>
+   <div class="field"><label for="gachaAdminTarget">調整対象</label><select id="gachaAdminTarget"><option value="points">ポイント</option><option value="tickets">チケット</option></select></div>
+   <div class="field"><label for="gachaAdminAmount">数量</label><input id="gachaAdminAmount" type="number" min="1" max="100000" step="1" value="1" inputmode="numeric"></div>
    <div class="field"><label for="gachaAdminDirection">操作</label><select id="gachaAdminDirection"><option value="1">加算</option><option value="-1">減算</option></select></div>
-   <div class="field" style="grid-column:1/-1"><label for="gachaAdminReason">調整理由</label><select id="gachaAdminReason"><option>保護者による追加</option><option>イベント報酬</option><option>景品交換</option><option>修正・調整</option><option>その他</option></select></div>
+   <div class="field"><label for="gachaAdminReason">調整理由</label><select id="gachaAdminReason"><option>保護者による追加</option><option>イベント報酬</option><option>景品交換</option><option>修正・調整</option><option>その他</option></select></div>
   </div>
   <div class="field"><label for="gachaAdminMemo">メモ（任意・120文字まで）</label><input id="gachaAdminMemo" type="text" maxlength="120" placeholder="補足があれば入力"></div>
-  <button type="button" class="btn" id="gachaPointAdjustBtn" onclick="adjustGachaPoints()">調整を記録</button>
-  <div id="gachaPointAdjustMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">家族共有にログインすると利用できます。</div>
+  <button type="button" class="btn" id="gachaResourceAdjustBtn" onclick="adjustGachaResource()">調整を記録</button>
+  <div id="gachaResourceAdjustMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">家族共有にログインすると利用できます。</div>
  </div>
  <div class="section-title">操作履歴</div>
  <div class="card" id="gachaOperationHistory"><div class="empty">操作履歴はありません。</div></div>
- <div class="section-title">キャラクター図鑑</div>
- <div id="gachaCollection" class="gacha-grid"></div>
- <div class="section-title">最近のガチャ履歴</div>
- <div class="card" id="gachaHistory"><div class="empty">まだガチャ履歴がありません。</div></div>
-</section>
+</section>>
 
 </main></div>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
