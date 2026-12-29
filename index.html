@@ -1100,8 +1100,9 @@ async function refreshFamilyPanel(){
    if(!member.exists){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;create.disabled=false;setFamilyMessage("保存されている家族情報を確認できません。管理者端末で共有状態を確認してください。",true);return}
    // Publish the verified membership for this user's other browser/PWA contexts.
    await firestore.collection("users").doc(user.uid).collection("meta").doc("familyMembership").set({familyId:fid,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+   const imageMigration=await copyPersonalImagesIntoFamily(user,fid);
    if(state)state.textContent="共有中";if(invite)invite.disabled=false;if(create)create.disabled=true;
-   setFamilyMessage("家族データを共有中です。問題・学習履歴の同期は「同期する」から実行できます。");
+   setFamilyMessage(imageMigration.copied>0?"家族共有の画像を移行しました（"+imageMigration.copied+"枚）。問題・学習履歴の同期は「同期する」から実行できます。":imageMigration.failed>0?"家族共有中。画像移行に失敗したファイルがあります（"+imageMigration.failed+"件）。":"家族データを共有中です。問題・学習履歴の同期は「同期する」から実行できます。",imageMigration.failed>0);
   }catch(e){
    if(e&&e.code==="permission-denied"){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;if(create)create.disabled=false;setFamilyMessage("このGoogleアカウントの家族参加状態を確認できません。管理者端末で共有状態を確認してください。",true);return}
    if(state)state.textContent="確認エラー";setFamilyMessage("家族情報を確認できません ["+(e.code||"error")+"]："+e.message,true);
@@ -1111,9 +1112,35 @@ async function refreshFamilyPanel(){
   setFamilyMessage("家族を作成するか、招待コードを入力して参加してください。");
  }
 }
+async function copyPersonalImagesIntoFamily(user,familyId){
+ const sourceQuestions=await firestore.collection("users").doc(user.uid).collection("questions").get({source:"server"});
+ let copied=0,failed=0;
+ for(const doc of sourceQuestions.docs){
+  const q=doc.data()||{},count=Math.min(5,Math.max(Number(q.imageCount)||(q.hasImage?1:0),0));
+  if(!count)continue;
+  for(let n=1;n<=count;n++){
+   const file=n===1?"image.webp":"image-"+n+".webp";
+   const sourceRef=firebaseStorage.ref().child("users/"+user.uid+"/questions/"+doc.id+"/"+file);
+   const targetRef=firebaseStorage.ref().child("families/"+familyId+"/questions/"+doc.id+"/"+file);
+   try{
+    try{await targetRef.getMetadata();continue}catch(metaError){if(!metaError||metaError.code!=="storage/object-not-found")throw metaError}
+    const url=await sourceRef.getDownloadURL(),response=await fetch(url);
+    if(!response.ok)throw new Error("画像ダウンロード失敗（HTTP "+response.status+"）");
+    const blob=await response.blob();
+    await targetRef.put(blob,{contentType:blob.type||"image/webp"});
+    copied++;
+   }catch(e){
+    if(e&&e.code==="storage/object-not-found")continue;
+    failed++;console.warn("Family image migration failed:",doc.id,file,e);
+   }
+  }
+ }
+ return {copied,failed};
+}
 async function copyPersonalDataIntoFamily(user,familyId){
  const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
  for(const col of ["questions","logs"]){const [source,target]=await Promise.all([personal.collection(col).get({source:"server"}),family.collection(col).get({source:"server"})]);const existing=new Set(target.docs.map(d=>d.id));const missing=source.docs.filter(d=>!existing.has(d.id));for(let i=0;i<missing.length;i+=400){const batch=firestore.batch();missing.slice(i,i+400).forEach(d=>batch.set(family.collection(col).doc(d.id),d.data(),{merge:false}));await batch.commit()}}
+ await copyPersonalImagesIntoFamily(user,familyId);
 }
 async function createFamilySpace(){
  const user=firebaseAuth.currentUser;if(!user){setFamilyMessage("先にGoogleログインしてください。",true);return}if(currentFamilyId()){setFamilyMessage("すでに家族共有に参加しています。");return}
