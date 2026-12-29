@@ -2266,8 +2266,9 @@ async function refreshGacha(){
   historySnap.docs.forEach(doc=>{
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"";
    const drawMillis=item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0;
-   const hideSpoilerImage=latestCollectionResetAt>0&&drawMillis<=latestCollectionResetAt;
-   const historyVisual=hideSpoilerImage?"🎁":(gachaCardById.has(item.cardId)?gachaImageMarkup(gachaCardById.get(item.cardId)):(item.emoji||"✨"));
+   // 図鑑リセット以前の抽選結果は履歴一覧から非表示（記録自体は保持）。
+   if(latestCollectionResetAt>0&&drawMillis<=latestCollectionResetAt)return;
+   const historyVisual=gachaCardById.has(item.cardId)?gachaImageMarkup(gachaCardById.get(item.cardId)):(item.emoji||"✨");
    operations.push({timeValue:drawMillis,html:'<div class="gacha-history-row"><div class="gacha-history-avatar">'+historyVisual+'</div><div style="min-width:0;flex:1"><strong>ガチャ：'+esc(item.name||"キャラクター")+'</strong> <span class="gacha-rarity '+esc(item.rarity||"")+'">'+esc(item.rarity||"")+'</span><div class="muted small">'+time+(item.duplicate?"・重複 +"+Number(item.pointsEarned||0)+"pt":"・初獲得")+(item.guaranteed?"・天井":"")+'</div></div></div>'});
   });
   pointHistorySnap.docs.forEach(doc=>{
@@ -2329,6 +2330,7 @@ async function resetGachaCollection(){
   const response=await firebaseFunctions.httpsCallable("resetGachaCollection")({familyId:currentFamilyId()});
   message.className="success small";
   message.textContent="図鑑をリセットしました（"+Number(response.data.deletedCount||0)+"体）。チケット・ポイント・天井カウントは保持されています。";
+  const latestResult=document.getElementById("gachaResult");if(latestResult){latestResult.innerHTML="";latestResult.classList.add("hide");}
   await refreshGacha();
  }catch(error){
   console.error("Gacha collection reset failed:",error);
