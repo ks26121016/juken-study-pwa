@@ -168,12 +168,12 @@ async function main() {
   });
   assert.equal(pitySubtracted.before, 22);
   assert.equal(pitySubtracted.after, 20);
-  await assert.rejects(
-    callFunction("adjustGachaPityCount", owner.idToken, {
-      familyId, delta: 31, reason: "Must reject above guarantee threshold"
-    }),
-    /50回まで/
-  );
+  await family.collection("gacha").doc("state").set({ pityCount: 49 }, { merge: true });
+  const pityWrapped = await callFunction("adjustGachaPityCount", owner.idToken, {
+    familyId, delta: 2, reason: "CI pity wrap"
+  });
+  assert.equal(pityWrapped.before, 49);
+  assert.equal(pityWrapped.after, 1, "pity count should restart at 1 after crossing 50");
   await assert.rejects(
     callFunction("adjustGachaPityCount", owner.idToken, {
       familyId, delta: -21, reason: "Must reject negative pity count"
@@ -182,15 +182,15 @@ async function main() {
   );
   const pityHistory = await family.collection("gacha").doc("pityHistory")
     .collection("items").get();
-  assert.equal(pityHistory.size, 2, "pity adjustments should create audit records");
+  assert.equal(pityHistory.size, 3, "pity adjustments should create audit records");
   const pityState = await family.collection("gacha").doc("state").get();
-  assert.equal(pityState.data().pityCount, 20);
+  assert.equal(pityState.data().pityCount, 1);
 
   const reset = await callFunction("resetGachaCollection", owner.idToken, { familyId });
   assert.ok(reset.deletedCount >= 2, "reset should delete the seeded cards and the card earned by the test draw");
   assert.equal(reset.tickets, 107);
   assert.equal(reset.collectionPoints, 116);
-  assert.equal(reset.pityCount, 20);
+  assert.equal(reset.pityCount, 1);
 
   const remainingCards = await family.collection("gacha").doc("collection")
     .collection("cards").get();
@@ -198,7 +198,7 @@ async function main() {
   const preservedState = await family.collection("gacha").doc("state").get();
   assert.equal(preservedState.data().tickets, 107, "reset must preserve tickets");
   assert.equal(preservedState.data().collectionPoints, 116, "reset must preserve points");
-  assert.equal(preservedState.data().pityCount, 20, "reset must preserve pity count");
+  assert.equal(preservedState.data().pityCount, 1, "reset must preserve pity count");
   const resetLogs = await family.collection("gacha").doc("collectionHistory")
     .collection("items").get();
   assert.equal(resetLogs.size, 1, "collection reset should create an audit log");
