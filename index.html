@@ -268,7 +268,7 @@
 @media(max-width:600px){.gacha-admin-grid{grid-template-columns:1fr 1fr}.gacha-play-card{padding:12px}.gacha-result .gacha-avatar{min-height:160px}}
 \n/* Gacha collection: remove reserved blank space and tighten vertical rhythm */\n.gacha-grid{gap:6px}\n.gacha-card{padding:7px 6px}\n.gacha-card .gacha-avatar{min-height:0;line-height:1.1}\n.gacha-card .gacha-title{min-height:0;margin-top:0;line-height:1.25}\n.gacha-card .gacha-count{margin-top:2px}\n
 /* Compact mobile summon flow and keep controls above results */
-.gacha-draw-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gacha-draw-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch;width:100%;flex-wrap:nowrap}.gacha-draw-actions .gacha-draw-button{width:100%;min-width:0}
 .gacha-draw-actions .gacha-draw-button{min-height:46px;font-size:15px}
 .gacha-play-card #gachaResult{scroll-margin-top:12px}
 .gacha-result-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
@@ -2195,9 +2195,17 @@ async function refreshGacha(){
   if(tenButton)tenButton.disabled=tickets<10;
   message.textContent=tickets>0?"チケットを使ってガチャを引けます。":"チケットがありません。家族全体で1日5問の重複しない正解を目指しましょう。";
   const operations=[];
+  const latestCollectionResetAt=collectionHistorySnap.docs.reduce((latest,doc)=>{
+   const value=doc.data().createdAt;
+   const millis=value&&value.toMillis?value.toMillis():0;
+   return Math.max(latest,millis);
+  },0);
   historySnap.docs.forEach(doc=>{
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"";
-   operations.push({timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="gacha-history-row"><div class="gacha-history-avatar">'+(gachaCardById.has(item.cardId)?gachaImageMarkup(gachaCardById.get(item.cardId)):(item.emoji||"✨"))+'</div><div style="min-width:0;flex:1"><strong>ガチャ：'+esc(item.name||"キャラクター")+'</strong> <span class="gacha-rarity '+esc(item.rarity||"")+'">'+esc(item.rarity||"")+'</span><div class="muted small">'+time+(item.duplicate?"・重複 +"+Number(item.pointsEarned||0)+"pt":"・初獲得")+(item.guaranteed?"・天井":"")+'</div></div></div>'});
+   const drawMillis=item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0;
+   const hideSpoilerImage=latestCollectionResetAt>0&&drawMillis<=latestCollectionResetAt;
+   const historyVisual=hideSpoilerImage?"🎁":(gachaCardById.has(item.cardId)?gachaImageMarkup(gachaCardById.get(item.cardId)):(item.emoji||"✨"));
+   operations.push({timeValue:drawMillis,html:'<div class="gacha-history-row"><div class="gacha-history-avatar">'+historyVisual+'</div><div style="min-width:0;flex:1"><strong>ガチャ：'+esc(item.name||"キャラクター")+'</strong> <span class="gacha-rarity '+esc(item.rarity||"")+'">'+esc(item.rarity||"")+'</span><div class="muted small">'+time+(item.duplicate?"・重複 +"+Number(item.pointsEarned||0)+"pt":"・初獲得")+(item.guaranteed?"・天井":"")+'</div></div></div>'});
   });
   pointHistorySnap.docs.forEach(doc=>{
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"",delta=Number(item.delta||0);
