@@ -434,6 +434,15 @@
   white-space:nowrap;
  }
 }
+
+/* Keep uploaded question images inside narrow mobile viewports */
+#fImagePreview,#quizQuestionImage{width:100%;max-width:100%;min-width:0;overflow:hidden}
+#fImagePreview>*,#quizQuestionImage>*{min-width:0;max-width:100%}
+#fImagePreview img,#quizQuestionImage img{display:block;max-width:100%;height:auto;object-fit:contain}
+@media(max-width:600px){
+ #fImagePreview,#quizQuestionImage{grid-template-columns:minmax(0,1fr)!important}
+ #fImagePreview img,#quizQuestionImage img{width:100%;max-height:55vh}
+}
 </style>
 </head>
 <body>
@@ -1449,7 +1458,7 @@ async function deleteQuestionImageFromCloud(id){
  try{await ref.delete()}catch(error){if(!error||error.code!=="storage/object-not-found")throw error}
  if(key){try{const ids=new Set(JSON.parse(localStorage.getItem(key)||"[]"));ids.delete(String(id));localStorage.setItem(key,JSON.stringify([...ids]))}catch(e){}}
 }
-async function compressQuestionImage(file){if(!file||!file.type.startsWith('image/'))throw Error('画像ファイルを選択してください。');if(file.size>15*1024*1024)throw Error('画像は15MB以下にしてください。');const im=new Image(),url=URL.createObjectURL(file);try{await new Promise((a,b)=>{im.onload=a;im.onerror=b;im.src=url});const z=Math.min(1,1400/Math.max(im.naturalWidth,im.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(im.naturalWidth*z));cv.height=Math.max(1,Math.round(im.naturalHeight*z));cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);return await new Promise(resolve=>cv.toBlob(resolve,'image/webp',0.78))}finally{URL.revokeObjectURL(url)}}
+async function compressQuestionImage(file){if(!file||!file.type.startsWith('image/'))throw Error('画像ファイルを選択してください。');if(file.size>15*1024*1024)throw Error('画像は15MB以下にしてください。');const im=new Image(),url=URL.createObjectURL(file);try{await new Promise((a,b)=>{im.onload=a;im.onerror=()=>b(Error('画像を読み込めませんでした。'));im.src=url});let scale=Math.min(1,1200/Math.max(im.naturalWidth,im.naturalHeight)),quality=.78,blob=null;for(let attempt=0;attempt<8;attempt++){const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(im.naturalWidth*scale));cv.height=Math.max(1,Math.round(im.naturalHeight*scale));const ctx=cv.getContext('2d');if(!ctx)throw Error('画像の変換に失敗しました。');ctx.drawImage(im,0,0,cv.width,cv.height);blob=await new Promise(resolve=>cv.toBlob(resolve,'image/webp',quality));if(!blob)throw Error('画像を圧縮できませんでした。');if(blob.size<=700*1024||scale<=.35)break;if(quality>.6)quality-=.1;else scale*=.85}return blob}finally{URL.revokeObjectURL(url)}}
 let editorQuestionImages=[];
 function clearEditorImageUrls(){editorQuestionImages.forEach(x=>{if(x.ownedUrl)URL.revokeObjectURL(x.url)});editorQuestionImages=[]}
 function imageGridStyle(el,layout){el.style.display='grid';el.style.gap='10px';el.style.gridTemplateColumns=layout==='column'?'minmax(0,1fr)':layout==='2'?'repeat(2,minmax(0,1fr))':layout==='3'?'repeat(3,minmax(0,1fr))':'repeat(auto-fit,minmax(130px,1fr))'}
