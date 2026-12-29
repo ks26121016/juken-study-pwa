@@ -408,8 +408,8 @@ exports.resetGachaAll = onCall({ region: REGION }, async (request) => {
   const memberSnap = await memberRef.get();
   if (!memberSnap.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
   const role = String(memberSnap.data()?.role || "");
-  if (!["owner", "parent", "guardian"].includes(role)) {
-    throw new HttpsError("permission-denied", "全部リセットは家族の管理者（保護者）のみ実行できます。");
+  if (!["owner", "member", "parent", "guardian"].includes(role)) {
+    throw new HttpsError("permission-denied", "この家族データのメンバーのみ実行できます。");
   }
 
   const stateRef = rootRef.collection("gacha").doc("state");
