@@ -265,6 +265,58 @@ exports.adjustGachaTickets = onCall({ region: REGION }, async (request) => {
   });
 });
 
+
+/**
+ * Reset only the family's owned character collection.
+ * Tickets, points, pity count, draw history and adjustment history are preserved.
+ */
+exports.resetGachaCollection = onCall({ region: REGION }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
+  const uid = request.auth.uid;
+  const familyId = request.data?.familyId ? String(request.data.familyId) : "";
+  if (!familyId) throw new HttpsError("invalid-argument", "家族IDが必要です。");
+
+  const rootRef = db.collection("families").doc(familyId);
+  const memberRef = rootRef.collection("members").doc(uid);
+  const memberSnap = await memberRef.get();
+  if (!memberSnap.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
+  const role = String(memberSnap.data()?.role || "");
+  if (!["owner", "member", "parent", "guardian"].includes(role)) {
+    throw new HttpsError("permission-denied", "図鑑のリセットは保護者アカウントのみ実行できます。");
+  }
+
+  const stateRef = rootRef.collection("gacha").doc("state");
+  const collectionRef = rootRef.collection("gacha").doc("collection").collection("cards");
+  const logRef = rootRef.collection("gacha").doc("collectionHistory").collection("items").doc();
+  return db.runTransaction(async (transaction) => {
+    // Reading state makes the reset serialize with draws, which also update this document.
+    const stateSnap = await transaction.get(stateRef);
+    const cardsSnap = await transaction.get(collectionRef);
+    const deletedCount = cardsSnap.size;
+    for (const cardDoc of cardsSnap.docs) transaction.delete(cardDoc.ref);
+
+    transaction.set(stateRef, {
+      collectionResetAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    transaction.create(logRef, {
+      type: "collection-reset",
+      deletedCount,
+      actorUid: uid,
+      actorRole: role,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    const state = stateSnap.data() || {};
+    return {
+      deletedCount,
+      tickets: Number(state.tickets || 0),
+      collectionPoints: Number(state.collectionPoints || 0),
+      pityCount: Number(state.pityCount || 0),
+      logId: logRef.id
+    };
+  });
+});
+
 exports.drawGacha = onCall({ region: REGION }, async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
   const uid = request.auth.uid;
