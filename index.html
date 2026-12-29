@@ -485,7 +485,7 @@
  <div class="card" id="gachaPointAdmin">
   <div class="muted small">保護者アカウントでポイント・チケットを調整できます。操作は家族共通の履歴に記録されます。</div>
   <div class="gacha-admin-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
-   <div class="field"><label for="gachaAdminTarget">調整対象</label><select id="gachaAdminTarget"><option value="points">ポイント</option><option value="tickets">チケット</option></select></div>
+   <div class="field"><label for="gachaAdminTarget">調整対象</label><select id="gachaAdminTarget"><option value="points">ポイント</option><option value="tickets">チケット</option><option value="pity">天井カウント</option></select></div>
    <div class="field"><label for="gachaAdminAmount">数量</label><input id="gachaAdminAmount" type="number" min="1" max="100000" step="1" value="1" inputmode="numeric"></div>
    <div class="field"><label for="gachaAdminDirection">操作</label><select id="gachaAdminDirection"><option value="1">加算</option><option value="-1">減算</option></select></div>
    <div class="field"><label for="gachaAdminReason">調整理由</label><select id="gachaAdminReason"><option>保護者による追加</option><option>イベント報酬</option><option>景品交換</option><option>修正・調整</option><option>その他</option></select></div>
@@ -2137,12 +2137,13 @@ async function refreshGacha(){
  message.textContent="家族のコレクションを読み込み中…";button.disabled=true;
  try{
   const root=firestore.collection("families").doc(familyId),gacha=root.collection("gacha");
-  const [stateSnap,collectionSnap,historySnap,pointHistorySnap,ticketHistorySnap,collectionHistorySnap]=await Promise.all([
+  const [stateSnap,collectionSnap,historySnap,pointHistorySnap,ticketHistorySnap,pityHistorySnap,collectionHistorySnap]=await Promise.all([
    gacha.doc("state").get(),
    gacha.doc("collection").collection("cards").get(),
    gacha.doc("history").collection("items").orderBy("createdAt","desc").limit(20).get(),
    gacha.doc("pointHistory").collection("items").orderBy("createdAt","desc").limit(30).get(),
    gacha.doc("ticketHistory").collection("items").orderBy("createdAt","desc").limit(30).get(),
+   gacha.doc("pityHistory").collection("items").orderBy("createdAt","desc").limit(30).get(),
    gacha.doc("collectionHistory").collection("items").orderBy("createdAt","desc").limit(20).get()
   ]);
   const state=stateSnap.exists?stateSnap.data():{};
@@ -2167,6 +2168,10 @@ async function refreshGacha(){
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"",delta=Number(item.delta||0);
    operations.push({timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="list-item"><div class="between"><strong>ポイント：'+esc(item.reason||"調整")+'</strong><strong class="'+(delta>=0?"success":"error")+'">'+(delta>0?"+":"")+delta+' pt</strong></div><div class="muted small">'+time+' ・ '+Number(item.before||0)+' pt → '+Number(item.after||0)+' pt</div>'+(item.memo?'<div class="small" style="margin-top:4px;white-space:pre-wrap">'+esc(item.memo)+'</div>':'')+'</div>'});
   });
+  pityHistorySnap.docs.forEach(doc=>{
+   const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"",delta=Number(item.delta||0);
+   operations.push({timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="list-item"><div class="between"><strong>天井カウント：'+esc(item.reason||"調整")+'</strong><strong class="'+(delta>=0?"success":"error")+'">'+(delta>0?"+":"")+delta+' 回</strong></div><div class="muted small">'+time+' ・ '+Number(item.before||0)+' 回 → '+Number(item.after||0)+' 回</div>'+(item.memo?'<div class="small" style="margin-top:4px;white-space:pre-wrap">'+esc(item.memo)+'</div>':'')+'</div>'});
+  });
   collectionHistorySnap.docs.forEach(doc=>{
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"";
    operations.push({timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="list-item"><div class="between"><strong>図鑑リセット</strong><strong>'+Number(item.deletedCount||0)+'体を初期化</strong></div><div class="muted small">'+time+' ・ チケット・ポイント・天井カウントは保持</div></div>'});
@@ -2190,16 +2195,16 @@ async function adjustGachaResource(){
  const direction=Number(document.getElementById("gachaAdminDirection").value);
  const reason=document.getElementById("gachaAdminReason").value;
  const memo=document.getElementById("gachaAdminMemo").value.trim();
- const delta=amount*direction,label=target==="tickets"?"チケット":"ポイント";
+ const delta=amount*direction,label=target==="tickets"?"チケット":target==="pity"?"天井カウント":"ポイント";
  if(!firebaseAuth.currentUser){message.textContent="Googleログインしてください。";return;}
  if(!currentFamilyId()){message.textContent="家族共有を設定してください。";return;}
- if(!Number.isSafeInteger(amount)||amount<1||amount>100000){message.textContent="数量は1〜100000の整数で入力してください。";message.className="error small";return;}
+ if(!Number.isSafeInteger(amount)||amount<1||amount>(target==="pity"?50:100000)){message.textContent=target==="pity"?"天井カウントは1〜50回の整数で入力してください。":"数量は1〜100000の整数で入力してください。";message.className="error small";return;}
  if(delta<0&&!confirm(amount+(target==="tickets"?"枚":"ポイント")+"を減算します。よろしいですか？"))return;
  button.disabled=true;message.className="muted small";message.textContent=label+"を更新しています…";
  try{
-  const callable=target==="tickets"?"adjustGachaTickets":"adjustCollectionPoints";
+  const callable=target==="tickets"?"adjustGachaTickets":target==="pity"?"adjustGachaPityCount":"adjustCollectionPoints";
   const response=await firebaseFunctions.httpsCallable(callable)({familyId:currentFamilyId(),delta,reason,memo});
-  message.className="success small";message.textContent="調整を記録しました："+response.data.before+(target==="tickets"?" 枚":" pt")+" → "+response.data.after+(target==="tickets"?" 枚":" pt");
+  message.className="success small";message.textContent="調整を記録しました："+response.data.before+(target==="tickets"?" 枚":target==="pity"?" 回":" pt")+" → "+response.data.after+(target==="tickets"?" 枚":target==="pity"?" 回":" pt");
   document.getElementById("gachaAdminMemo").value="";
   await refreshGacha();
  }catch(error){
