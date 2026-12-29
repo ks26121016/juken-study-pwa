@@ -456,17 +456,20 @@
   <div id="gachaMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">家族共有にログインすると利用できます。</div>
   <div id="gachaResult" class="hide"></div>
  </div>
- <div class="section-title">ポイント管理</div>
+ <div class="section-title">保護者向け管理</div>
  <div class="card" id="gachaPointAdmin">
-  <div class="muted small">家族の保護者アカウントでポイントを手動調整できます。調整内容は履歴に残ります。</div>
-  <div class="field"><label for="gachaPointDelta">増減ポイント（加算は正数・減算は負数）</label><input id="gachaPointDelta" type="number" step="1" min="-100000" max="100000" inputmode="numeric" placeholder="例：100 または -50"></div>
-  <div class="field"><label for="gachaPointReason">調整理由</label><input id="gachaPointReason" type="text" maxlength="60" placeholder="例：イベント達成ボーナス"></div>
-  <div class="field"><label for="gachaPointMemo">メモ（任意・200文字まで）</label><textarea id="gachaPointMemo" rows="2" maxlength="200" placeholder="補足があれば入力"></textarea></div>
-  <button type="button" class="btn" id="gachaPointAdjustBtn" onclick="adjustGachaPoints()">ポイントを反映</button>
+  <div class="muted small">保護者アカウントでポイントを調整できます。操作は家族共通の履歴に記録されます。</div>
+  <div class="gacha-admin-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+   <div class="field"><label for="gachaAdminAmount">ポイント数</label><input id="gachaAdminAmount" type="number" min="1" max="100000" step="1" value="1" inputmode="numeric"></div>
+   <div class="field"><label for="gachaAdminDirection">操作</label><select id="gachaAdminDirection"><option value="1">加算</option><option value="-1">減算</option></select></div>
+   <div class="field" style="grid-column:1/-1"><label for="gachaAdminReason">調整理由</label><select id="gachaAdminReason"><option>保護者による追加</option><option>イベント報酬</option><option>景品交換</option><option>修正・調整</option><option>その他</option></select></div>
+  </div>
+  <div class="field"><label for="gachaAdminMemo">メモ（任意・120文字まで）</label><input id="gachaAdminMemo" type="text" maxlength="120" placeholder="補足があれば入力"></div>
+  <button type="button" class="btn" id="gachaPointAdjustBtn" onclick="adjustGachaPoints()">調整を記録</button>
   <div id="gachaPointAdjustMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">家族共有にログインすると利用できます。</div>
  </div>
- <div class="section-title">ポイント調整履歴</div>
- <div class="card" id="gachaPointHistory"><div class="empty">ポイント調整履歴はありません。</div></div>
+ <div class="section-title">操作履歴</div>
+ <div class="card" id="gachaOperationHistory"><div class="empty">操作履歴はありません。</div></div>
  <div class="section-title">キャラクター図鑑</div>
  <div id="gachaCollection" class="gacha-grid"></div>
  <div class="section-title">最近のガチャ履歴</div>
