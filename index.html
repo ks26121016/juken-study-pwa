@@ -418,10 +418,20 @@
  #questionList .question-row-actions{
   grid-column:3;
   grid-row:1;
-  display:flex;
-  flex-wrap:nowrap;
-  justify-content:flex-end;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(76px,1fr));
+  grid-template-rows:repeat(2,auto);
+  align-items:stretch;
+  justify-content:end;
   gap:5px;
+  min-width:164px;
+ }
+ #questionList .question-row-actions .btn{
+  width:100%;
+  min-width:0;
+  min-height:30px;
+  padding:5px 8px;
+  white-space:nowrap;
  }
 }
 </style>
