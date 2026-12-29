@@ -563,7 +563,7 @@
   <div class="gacha-progress"><span id="gachaDailyProgress" style="width:0%"></span></div>
   <div class="small" id="gachaDailyHint">今日のユニーク正解 0 / 5 問</div>
   <div class="gacha-controls">
-   <div class="gacha-stat"><span class="small">コレクション</span><strong id="gachaOwnedCount">0 / 12</strong></div>
+   <div class="gacha-stat"><span class="small">コレクション</span><strong id="gachaOwnedCount">0 / 24</strong></div>
    <div class="gacha-stat"><span class="small">重複ポイント</span><strong id="gachaPointCount">0 pt</strong></div>
    <div class="gacha-stat"><span class="small">天井カウント</span><strong id="gachaPityCount">0 / 50</strong></div>
   </div>
@@ -2297,7 +2297,7 @@ async function refreshGacha(){
   });
   collectionHistorySnap.docs.forEach(doc=>{
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"";
-   operations.push({timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="list-item"><div class="between"><strong>図鑑リセット</strong><strong>'+Number(item.deletedCount||0)+'体を初期化</strong></div><div class="muted small">'+time+' ・ チケット・ポイント・天井カウントは保持</div></div>'});
+   operations.push({timeValue:item.createdAt&&item.createdAt.toMillis?item.createdAt.toMillis():0,html:'<div class="list-item"><div class="between"><strong>'+(item.type==="full-reset"?"ガチャ全部リセット":"図鑑リセット")+'</strong><strong>'+Number(item.deletedCount||0)+'体を初期化</strong></div><div class="muted small">'+time+(item.type==="full-reset"?" ・ チケット・ポイント・天井カウントも0に初期化":" ・ チケット・ポイント・天井カウントは保持")+'</div></div>'});
   });
   ticketHistorySnap.docs.forEach(doc=>{
    const item=doc.data(),time=item.createdAt&&item.createdAt.toDate?item.createdAt.toDate().toLocaleString("ja-JP"):"",delta=Number(item.delta||0);
