@@ -2,6 +2,7 @@ name: Check gacha production backend
 on:
   push:
     branches:
+      - main
       - gacha-production-dev
     paths:
       - "functions/**"
