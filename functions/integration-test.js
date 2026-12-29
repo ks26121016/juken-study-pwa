@@ -148,7 +148,34 @@ async function main() {
 
   const finalState = await family.collection("gacha").doc("state").get();
   assert.equal(finalState.data().tickets, 107);
-  console.log("PASS: family member auth, 5 unique correct answers -> ticket, duplicate guard, draw, point and ticket adjustments, negative balance guards, 100-entry history retention");
+  await family.collection("gacha").doc("state").set({
+    tickets: 107, collectionPoints: 116, pityCount: 17
+  }, { merge: true });
+  await family.collection("gacha").doc("collection").collection("cards").doc("mame-maru").set({
+    cardId: "mame-maru", name: "まめまる", count: 3
+  });
+  await family.collection("gacha").doc("collection").collection("cards").doc("pika-piyo").set({
+    cardId: "pika-piyo", name: "ぴかぴよ", count: 1
+  });
+
+  const reset = await callFunction("resetGachaCollection", owner.idToken, { familyId });
+  assert.equal(reset.deletedCount, 2);
+  assert.equal(reset.tickets, 107);
+  assert.equal(reset.collectionPoints, 116);
+  assert.equal(reset.pityCount, 17);
+
+  const remainingCards = await family.collection("gacha").doc("collection")
+    .collection("cards").get();
+  assert.equal(remainingCards.size, 0, "collection reset should remove all owned character cards");
+  const preservedState = await family.collection("gacha").doc("state").get();
+  assert.equal(preservedState.data().tickets, 107, "reset must preserve tickets");
+  assert.equal(preservedState.data().collectionPoints, 116, "reset must preserve points");
+  assert.equal(preservedState.data().pityCount, 17, "reset must preserve pity count");
+  const resetLogs = await family.collection("gacha").doc("collectionHistory")
+    .collection("items").get();
+  assert.equal(resetLogs.size, 1, "collection reset should create an audit log");
+  assert.equal(resetLogs.docs[0].data().deletedCount, 2);
+  console.log("PASS: family auth, ticket earning and draw, points/tickets adjustments, balance guards, bounded histories, and collection-only reset with preserved balances and pity");
 }
 
 main().catch((error) => {
