@@ -135,14 +135,14 @@ const GACHA_CARDS = [
 const RARITY_POINTS = { N: 5, R: 15, SR: 50, SSR: 200, UR: 1000 };
 const RARITY_WEIGHT = { N: 70, R: 25, SR: 4, SSR: 0.9, UR: 0.1 };
 
-function chooseGachaCard(forceRare) {
+function chooseGachaCard(forceRare, cards = GACHA_CARDS) {
   const pool = forceRare
-    ? GACHA_CARDS.filter((card) => card.rarity === "SR" || card.rarity === "SSR" || card.rarity === "UR")
-    : GACHA_CARDS;
-  const total = pool.reduce((sum, card) => sum + RARITY_WEIGHT[card.rarity] / GACHA_CARDS.filter((x) => x.rarity === card.rarity).length, 0);
+    ? cards.filter((card) => card.rarity === "SR" || card.rarity === "SSR" || card.rarity === "UR")
+    : cards;
+  const total = pool.reduce((sum, card) => sum + RARITY_WEIGHT[card.rarity] / cards.filter((x) => x.rarity === card.rarity).length, 0);
   let roll = Math.random() * total;
   for (const card of pool) {
-    roll -= RARITY_WEIGHT[card.rarity] / GACHA_CARDS.filter((x) => x.rarity === card.rarity).length;
+    roll -= RARITY_WEIGHT[card.rarity] / cards.filter((x) => x.rarity === card.rarity).length;
     if (roll < 0) return card;
   }
   return pool[pool.length - 1];
@@ -449,6 +449,25 @@ exports.resetGachaAll = onCall({ region: REGION }, async (request) => {
   });
 });
 
+
+/** Parent-managed family character catalog. Images are stored in Firebase Storage by the client. */
+exports.saveGachaCard = onCall({ region: REGION }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
+  const uid=request.auth.uid, familyId=String(request.data?.familyId||""), card=request.data?.card||{};
+  if(!familyId) throw new HttpsError("invalid-argument","家族IDが必要です。");
+  const name=String(card.name||"").trim(), title=String(card.title||"").trim(), image=String(card.image||"").trim();
+  const rarity=String(card.rarity||""), id=String(card.id||"");
+  if(!/^[a-z0-9][a-z0-9-]{1,79}$/.test(id)) throw new HttpsError("invalid-argument","キャラクターIDが不正です。");
+  if(!name||name.length>40||!title||title.length>60||!image||image.length>2048) throw new HttpsError("invalid-argument","名前・称号・画像を確認してください。");
+  if(!["N","R","SR","SSR","UR"].includes(rarity)) throw new HttpsError("invalid-argument","レアリティが不正です。");
+  const root=db.collection("families").doc(familyId), member=await root.collection("members").doc(uid).get();
+  if(!member.exists) throw new HttpsError("permission-denied","この家族データへの参加が確認できません。");
+  if(!["owner","parent","guardian","member"].includes(String(member.data()?.role||""))) throw new HttpsError("permission-denied","保護者アカウントのみ登録できます。");
+  const ref=root.collection("gacha").doc("catalog").collection("cards").doc(id);
+  await ref.set({id,name,title,rarity,emoji:String(card.emoji||"✨").slice(0,8),description:String(card.description||"").slice(0,240),image,active:card.active!==false,updatedAt:FieldValue.serverTimestamp(),updatedBy:uid},{merge:true});
+  return {success:true,id};
+});
+
 exports.drawGacha = onCall({ region: REGION }, async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
   const uid = request.auth.uid;
@@ -462,7 +481,10 @@ exports.drawGacha = onCall({ region: REGION }, async (request) => {
   const rootRef = db.collection("families").doc(familyId);
   const stateRef = rootRef.collection("gacha").doc("state");
   const drawRef = rootRef.collection("gacha").doc("history").collection("items").doc();
-  const card = chooseGachaCard(false);
+  const customSnap = await rootRef.collection("gacha").doc("catalog").collection("cards").where("active", "==", true).get();
+  const customCards = customSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+  const drawCards = [...GACHA_CARDS, ...customCards.filter((item) => !GACHA_CARDS.some((base) => base.id === item.id))];
+  const card = chooseGachaCard(false, drawCards);
 
   return db.runTransaction(async (transaction) => {
     const stateSnap = await transaction.get(stateRef);
@@ -472,7 +494,7 @@ exports.drawGacha = onCall({ region: REGION }, async (request) => {
 
     const pity = Number(state.pityCount || 0);
     const guaranteed = pity >= 49;
-    const resultCard = guaranteed ? chooseGachaCard(true) : card;
+    const resultCard = guaranteed ? chooseGachaCard(true, drawCards) : card;
     const collectionRef = rootRef.collection("gacha").doc("collection").collection("cards").doc(resultCard.id);
     const collectionSnap = await transaction.get(collectionRef);
     const existingCount = Number(collectionSnap.data()?.count || 0);
