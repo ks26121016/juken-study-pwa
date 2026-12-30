@@ -600,7 +600,8 @@
 
 
 <section class="card" id="gachaCharacterAdmin" style="margin:16px 0;padding:14px">
- <div class="between"><strong>ガチャキャラクター登録・管理</strong><span class="pill">保護者用</span></div>
+ <details id="gachaCharacterAdminDetails">
+  <summary style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none;font-weight:800;padding:4px 0"><span>ガチャキャラクター登録・管理</span><span class="pill">保護者用・タップして開く</span></summary>
  <p class="muted small">画像とキャラクター情報を登録すると、家族共通のガチャ・図鑑に反映されます。</p>
  <input type="hidden" id="gachaCharacterId">
  <div class="field"><label for="gachaCharacterName">キャラクター名 *</label><input id="gachaCharacterName" maxlength="40" placeholder="例：うさまる"></div>
@@ -613,6 +614,7 @@
  <div class="row" style="margin-top:10px"><button type="button" class="btn" id="gachaCharacterSaveBtn" onclick="saveGachaCharacter()">登録する</button><button type="button" class="btn secondary" onclick="resetGachaCharacterForm()">入力をクリア</button></div>
  <div id="gachaCharacterAdminMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px"></div>
  <div class="section-title">登録済みキャラクター</div><div class="row" style="gap:6px;margin:6px 0"><button type="button" class="btn secondary small" id="gachaCharacterReloadBtn">一覧を再読み込み</button><span id="gachaCharacterAdminStatus" class="muted small" role="status" aria-live="polite">画面更新確認 v20261230-2</span></div><div id="gachaCharacterAdminList"><div class="empty">ログイン状態と家族共有情報を確認しています。</div></div>
+</details>
 </section>
 <div><h1 style="font-size:22px;margin:0">データ管理</h1><div class="muted">問題データの一括登録・更新・書き出し・バックアップを行います。</div></div>
 <div class="section-title">問題データの入出力</div>
@@ -2467,7 +2469,7 @@ window.gachaCharacterReloadClick=async function(button){
 };
 
 function resetGachaCharacterForm(){["gachaCharacterId","gachaCharacterName","gachaCharacterTitle","gachaCharacterDescription"].forEach(id=>document.getElementById(id).value="");document.getElementById("gachaCharacterRarity").value="N";document.getElementById("gachaCharacterEmoji").value="✨";document.getElementById("gachaCharacterImage").value="";document.getElementById("gachaCharacterActive").checked=true;document.getElementById("gachaCharacterPreview").classList.add("hide");document.getElementById("gachaCharacterSaveBtn").textContent="登録する";}
-function editGachaCharacter(id){const c=gachaCardById.get(id);if(!c)return;document.getElementById("gachaCharacterId").value=c.id;document.getElementById("gachaCharacterName").value=c.name||"";document.getElementById("gachaCharacterRarity").value=c.rarity||"N";document.getElementById("gachaCharacterEmoji").value=c.emoji||"✨";document.getElementById("gachaCharacterTitle").value=c.title||"";document.getElementById("gachaCharacterDescription").value=c.description||"";document.getElementById("gachaCharacterActive").checked=c.active!==false;document.getElementById("gachaCharacterSaveBtn").textContent="変更を保存";if(c.image){document.getElementById("gachaCharacterPreviewImage").src=c.image;document.getElementById("gachaCharacterPreview").classList.remove("hide");}document.getElementById("gachaCharacterAdmin").scrollIntoView({behavior:"smooth",block:"start"});}
+function editGachaCharacter(id){const c=gachaCardById.get(id);if(!c)return;const adminDetails=document.getElementById("gachaCharacterAdminDetails");if(adminDetails)adminDetails.open=true;document.getElementById("gachaCharacterId").value=c.id;document.getElementById("gachaCharacterName").value=c.name||"";document.getElementById("gachaCharacterRarity").value=c.rarity||"N";document.getElementById("gachaCharacterEmoji").value=c.emoji||"✨";document.getElementById("gachaCharacterTitle").value=c.title||"";document.getElementById("gachaCharacterDescription").value=c.description||"";document.getElementById("gachaCharacterActive").checked=c.active!==false;document.getElementById("gachaCharacterSaveBtn").textContent="変更を保存";if(c.image){document.getElementById("gachaCharacterPreviewImage").src=c.image;document.getElementById("gachaCharacterPreview").classList.remove("hide");}document.getElementById("gachaCharacterAdmin").scrollIntoView({behavior:"smooth",block:"start"});}
 document.getElementById("gachaCharacterImage").addEventListener("change",e=>{const file=e.target.files&&e.target.files[0];if(!file)return;if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>5*1024*1024){e.target.value="";document.getElementById("gachaCharacterAdminMessage").textContent="PNG・JPEG・WebP形式、5MB以内の画像を選択してください。";return;}document.getElementById("gachaCharacterPreviewImage").src=URL.createObjectURL(file);document.getElementById("gachaCharacterPreview").classList.remove("hide");});
 async function saveGachaCharacter(){
  const msg=document.getElementById("gachaCharacterAdminMessage"),button=document.getElementById("gachaCharacterSaveBtn"),familyId=currentFamilyId(),user=firebaseAuth.currentUser;
