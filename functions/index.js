@@ -486,14 +486,20 @@ exports.deleteGachaCard = onCall({ region: REGION }, async (request) => {
     throw new HttpsError("permission-denied", "保護者アカウントのみ削除できます。");
   }
   const ref = root.collection("gacha").doc("catalog").collection("cards").doc(id);
+  let disabled = false;
   if (GACHA_CARDS.some((card) => card.id === id)) {
+    // Built-in characters remain defined in code but are disabled for future draws.
     await ref.set({ id, active: false, updatedAt: FieldValue.serverTimestamp(), updatedBy: uid }, { merge: true });
-    return { success: true, id, disabled: true };
+    disabled = true;
+  } else {
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError("not-found", "キャラクターが見つかりません。");
+    await ref.delete();
   }
-  const snap = await ref.get();
-  if (!snap.exists) throw new HttpsError("not-found", "キャラクターが見つかりません。");
-  await ref.delete();
-  return { success: true, id, disabled: false };
+  // Remove the family's owned count as well, so the character disappears from the encyclopedia.
+  const collectionRef = root.collection("gacha").doc("collection").collection("cards").doc(id);
+  await collectionRef.delete();
+  return { success: true, id, disabled, collectionDeleted: true };
 });
 
 exports.drawGacha = onCall({ region: REGION }, async (request) => {
