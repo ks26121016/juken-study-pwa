@@ -2437,7 +2437,7 @@ async function loadFamilyGachaCatalog(){
   const builtIn=gachaCatalog.filter(c=>!c.custom).map(c=>({...c,...(overrides.get(c.id)||{}),id:c.id,custom:false,builtIn:true,active:overrides.has(c.id)?overrides.get(c.id).active!==false:true}));
   const custom=snap.docs.map(d=>({id:d.id,...d.data(),custom:true,builtIn:false})).filter(c=>!builtIn.some(base=>base.id===c.id));
   gachaCatalog=[...builtIn,...custom];gachaCardById=new Map(gachaCatalog.map(c=>[c.id,c]));
-  const allCards=[...builtIn,...custom];
+  const allCards=[...builtIn,...custom].filter(c=>c.active!==false);
   setHost(allCards.length?allCards.map(c=>{
    const isCustom=!!c.custom;
    return '<div class="list-item" style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:9px;min-width:0"><img src="'+esc(c.image||"")+'" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:8px;background:#f1f5f9;flex:0 0 52px"><div style="min-width:0;flex:1"><strong>'+esc(c.name)+'</strong><div class="muted small">'+esc(c.rarity)+' ・ '+esc(c.title)+'</div><div class="muted small">'+(isCustom?'追加キャラクター':'標準キャラクター')+(c.active===false?' ・ 排出停止':' ・ 排出中')+'</div></div></div><div style="display:flex;gap:8px;width:100%"><button type="button" class="btn secondary" style="flex:1;min-height:42px" data-edit-id="'+esc(c.id)+'">編集</button><button type="button" class="btn danger" style="flex:1;min-height:42px" data-delete-id="'+esc(c.id)+'">削除</button></div></div>';
