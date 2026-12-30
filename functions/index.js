@@ -486,10 +486,14 @@ exports.deleteGachaCard = onCall({ region: REGION }, async (request) => {
     throw new HttpsError("permission-denied", "保護者アカウントのみ削除できます。");
   }
   const ref = root.collection("gacha").doc("catalog").collection("cards").doc(id);
+  if (GACHA_CARDS.some((card) => card.id === id)) {
+    await ref.set({ id, active: false, updatedAt: FieldValue.serverTimestamp(), updatedBy: uid }, { merge: true });
+    return { success: true, id, disabled: true };
+  }
   const snap = await ref.get();
   if (!snap.exists) throw new HttpsError("not-found", "キャラクターが見つかりません。");
   await ref.delete();
-  return { success: true, id };
+  return { success: true, id, disabled: false };
 });
 
 exports.drawGacha = onCall({ region: REGION }, async (request) => {
@@ -505,9 +509,14 @@ exports.drawGacha = onCall({ region: REGION }, async (request) => {
   const rootRef = db.collection("families").doc(familyId);
   const stateRef = rootRef.collection("gacha").doc("state");
   const drawRef = rootRef.collection("gacha").doc("history").collection("items").doc();
-  const customSnap = await rootRef.collection("gacha").doc("catalog").collection("cards").where("active", "==", true).get();
-  const customCards = customSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-  const drawCards = [...GACHA_CARDS, ...customCards.filter((item) => !GACHA_CARDS.some((base) => base.id === item.id))];
+  const catalogSnap = await rootRef.collection("gacha").doc("catalog").collection("cards").get();
+  const catalogOverrides = new Map(catalogSnap.docs.map((doc) => [doc.id, { id: doc.id, ...doc.data() }]));
+  const drawBuiltIn = GACHA_CARDS.map((base) => ({ ...base, ...(catalogOverrides.get(base.id) || {}), id: base.id }))
+    .filter((card) => card.active !== false);
+  const customCards = catalogSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+    .filter((card) => !GACHA_CARDS.some((base) => base.id === card.id) && card.active !== false);
+  const drawCards = [...drawBuiltIn, ...customCards];
+  if (!drawCards.length) throw new HttpsError("failed-precondition", "排出対象のキャラクターがありません。");
   const card = chooseGachaCard(false, drawCards);
 
   return db.runTransaction(async (transaction) => {
