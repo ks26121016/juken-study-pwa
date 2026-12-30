@@ -612,7 +612,7 @@
  <label class="small"><input type="checkbox" id="gachaCharacterActive" checked> ガチャの排出対象にする</label>
  <div class="row" style="margin-top:10px"><button type="button" class="btn" id="gachaCharacterSaveBtn" onclick="saveGachaCharacter()">登録する</button><button type="button" class="btn secondary" onclick="resetGachaCharacterForm()">入力をクリア</button></div>
  <div id="gachaCharacterAdminMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px"></div>
- <div class="section-title">登録済みキャラクター</div><div class="row" style="gap:6px;margin:6px 0"><button type="button" class="btn secondary small" id="gachaCharacterReloadBtn" onclick="gachaCharacterReloadClick(this)">一覧を再読み込み</button><span id="gachaCharacterAdminStatus" class="muted small" role="status" aria-live="polite">画面更新確認 v20261230-2</span></div><div id="gachaCharacterAdminList"><div class="empty">ログイン状態と家族共有情報を確認しています。</div></div>
+ <div class="section-title">登録済みキャラクター</div><div class="row" style="gap:6px;margin:6px 0"><button type="button" class="btn secondary small" id="gachaCharacterReloadBtn">一覧を再読み込み</button><span id="gachaCharacterAdminStatus" class="muted small" role="status" aria-live="polite">画面更新確認 v20261230-2</span></div><div id="gachaCharacterAdminList"><div class="empty">ログイン状態と家族共有情報を確認しています。</div></div>
 </section>
 <div><h1 style="font-size:22px;margin:0">データ管理</h1><div class="muted">問題データの一括登録・更新・書き出し・バックアップを行います。</div></div>
 <div class="section-title">問題データの入出力</div>
@@ -841,6 +841,25 @@ firebaseAuth.onAuthStateChanged(user => {
     document.getElementById("pcAuthoritativeSyncBtn").classList.add("hide");
   }
 });
+const earlyGachaReloadButton=document.getElementById("gachaCharacterReloadBtn");
+if(earlyGachaReloadButton){
+ earlyGachaReloadButton.addEventListener("click",async()=>{
+  const status=document.getElementById("gachaCharacterAdminStatus");
+  if(status)status.textContent="クリックを検知しました。読み込み機能を確認しています…";
+  earlyGachaReloadButton.disabled=true;
+  earlyGachaReloadButton.textContent="読み込み中…";
+  try{
+   if(typeof window.loadFamilyGachaCatalog!=="function")throw new Error("キャラクター読み込み機能が起動していません。ページ内のJavaScript初期化に失敗しています。");
+   await window.loadFamilyGachaCatalog();
+  }catch(error){
+   console.error("Gacha reload button failed:",error);
+   if(status)status.textContent="ボタン処理エラー："+String(error.message||error);
+  }finally{
+   earlyGachaReloadButton.disabled=false;
+   earlyGachaReloadButton.textContent="一覧を再読み込み";
+  }
+ });
+}
 </script>
 <script>
 const KEY='jukenStudy.questions.v1', LOG='jukenStudy.logs.v1';
