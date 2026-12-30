@@ -12,6 +12,11 @@ service firebase.storage {
       allow read, write: if signedIn() && request.auth.uid == userId;
     }
 
+    // Family-shared gacha character artwork.
+    match /families/{familyId}/gacha/characters/{fileName} {
+      allow read, write: if isFamilyMember(familyId) && request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches("image/(png|jpeg|webp)");
+    }
+
     // Images attached to shared family questions.
     match /families/{familyId}/questions/{questionId}/{fileName} {
       allow read, write: if isFamilyMember(familyId);
