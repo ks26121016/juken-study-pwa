@@ -1524,7 +1524,7 @@ function showTab(id){
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));
  if(id==='manage')renderQuestions();
  if(id==='stats')renderStats();
- if(id==='gacha')refreshGacha();
+ if(id==='gacha'){refreshGacha();loadFamilyGachaCatalog();}
  if(id==='quiz')renderQuizSessionFilters(true);
  window.scrollTo({top:0,behavior:'smooth'});
 }
