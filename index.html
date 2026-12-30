@@ -2408,46 +2408,73 @@ async function refreshApp(){
 
 
 
+let gachaCatalogUnsubscribe=null;
+let gachaCatalogListeningFamilyId="";
+async function resolveVerifiedGachaFamilyId(user){
+ const cached=currentFamilyId();
+ if(cached){
+  const member=await firestore.collection("families").doc(cached).collection("members").doc(user.uid).get({source:"server"});
+  if(member.exists)return cached;
+ }
+ const index=await firestore.collection("users").doc(user.uid).collection("meta").doc("familyMembership").get({source:"server"});
+ const indexed=index.exists?String(index.data().familyId||""):"";
+ if(indexed){
+  const member=await firestore.collection("families").doc(indexed).collection("members").doc(user.uid).get({source:"server"});
+  if(member.exists){localStorage.setItem("jukenStudy.familyId",indexed);return indexed;}
+ }
+ if(cached)localStorage.removeItem("jukenStudy.familyId");
+ return "";
+}
+function renderFamilyGachaCatalogSnapshot(snap,host,status){
+ const overrides=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}]));
+ const builtIn=gachaCatalog.filter(c=>!c.custom).map(c=>({...c,...(overrides.get(c.id)||{}),id:c.id,custom:false,builtIn:true,active:overrides.has(c.id)?overrides.get(c.id).active!==false:true}));
+ const custom=snap.docs.map(d=>({id:d.id,...d.data(),custom:true,builtIn:false})).filter(c=>!builtIn.some(base=>base.id===c.id));
+ gachaCatalog=[...builtIn,...custom];gachaCardById=new Map(gachaCatalog.map(c=>[c.id,c]));
+ const allCards=[...builtIn,...custom].filter(c=>c.active!==false);
+ if(host){
+  host.innerHTML=allCards.length?allCards.map(c=>{
+   const isCustom=!!c.custom;
+   return '<div class="list-item" style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:9px;min-width:0"><img src="'+esc(c.image||"")+'" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:8px;background:#f1f5f9;flex:0 0 52px"><div style="min-width:0;flex:1"><strong>'+esc(c.name)+'</strong><div class="muted small">'+esc(c.rarity)+' ・ '+esc(c.title)+'</div><div class="muted small">'+(isCustom?'追加キャラクター':'標準キャラクター')+(c.active===false?' ・ 排出停止':' ・ 排出中')+'</div></div></div><div style="display:flex;gap:8px;width:100%"><button type="button" class="btn secondary" style="flex:1;min-height:42px" data-edit-id="'+esc(c.id)+'">編集</button><button type="button" class="btn danger" style="flex:1;min-height:42px" data-delete-id="'+esc(c.id)+'">削除</button></div></div>';
+  }).join(""):'<div class="empty">登録済みキャラクターはありません。</div>';
+  host.querySelectorAll("[data-edit-id]").forEach(button=>button.addEventListener("click",()=>editGachaCharacter(button.dataset.editId)));
+  host.querySelectorAll("[data-delete-id]").forEach(button=>button.addEventListener("click",()=>deleteGachaCharacter(button.dataset.deleteId)));
+ }
+ if(status)status.textContent="リアルタイム同期中："+allCards.length+"件（標準："+builtIn.length+"件・追加："+custom.length+"件）";
+ refreshGacha();
+}
 async function loadFamilyGachaCatalog(){
  const host=document.getElementById("gachaCharacterAdminList"),status=document.getElementById("gachaCharacterAdminStatus");
  const setStatus=(message)=>{if(status)status.textContent=message};
  const setHost=(message)=>{if(host)host.innerHTML=message};
  setStatus("ログイン状態を確認しています…");
- setHost('<div class="empty">キャラクター一覧を読み込んでいます…</div>');
+ if(host)host.innerHTML='<div class="empty">キャラクター一覧を読み込んでいます…</div>';
  try{
   const user=firebaseAuth.currentUser;
   if(!user)throw new Error("Googleログインが必要です。");
-  setStatus("家族IDを確認しています…");
-  let familyId=currentFamilyId();
+  setStatus("家族共有の所属をサーバーで確認しています…");
+  const familyId=await resolveVerifiedGachaFamilyId(user);
   if(!familyId){
-   const index=await firestore.collection("users").doc(user.uid).collection("meta").doc("familyMembership").get({source:"server"});
-   familyId=index.exists?String(index.data().familyId||""):"";
-   if(familyId)localStorage.setItem("jukenStudy.familyId",familyId);
-  }
-  if(!familyId){
-   setHost('<div class="empty">家族共有が未設定です。ホーム下部の「家族で共有」で共有状態を確認してください。</div>');
-   setStatus("家族IDを取得できません");
+   if(gachaCatalogUnsubscribe){gachaCatalogUnsubscribe();gachaCatalogUnsubscribe=null;gachaCatalogListeningFamilyId="";}
+   setHost('<div class="empty">家族共有が未設定、または別の家族に参加しています。家族共有の状態を確認してください。</div>');
+   setStatus("有効な家族IDを取得できません");
    return;
   }
-  setStatus("家族メンバーを確認しています…");
   const familyRef=firestore.collection("families").doc(familyId);
   const member=await familyRef.collection("members").doc(user.uid).get({source:"server"});
-  if(!member.exists)throw new Error("このアカウントの家族メンバー登録が確認できません。家族共有を再確認してください。");
-  setStatus("登録済みキャラクターを取得しています…");
-  const snap=await familyRef.collection("gacha").doc("catalog").collection("cards").get({source:"server"});
-  const overrides=new Map(snap.docs.map(d=>[d.id,{id:d.id,...d.data()}]));
-  const builtIn=gachaCatalog.filter(c=>!c.custom).map(c=>({...c,...(overrides.get(c.id)||{}),id:c.id,custom:false,builtIn:true,active:overrides.has(c.id)?overrides.get(c.id).active!==false:true}));
-  const custom=snap.docs.map(d=>({id:d.id,...d.data(),custom:true,builtIn:false})).filter(c=>!builtIn.some(base=>base.id===c.id));
-  gachaCatalog=[...builtIn,...custom];gachaCardById=new Map(gachaCatalog.map(c=>[c.id,c]));
-  const allCards=[...builtIn,...custom].filter(c=>c.active!==false);
-  setHost(allCards.length?allCards.map(c=>{
-   const isCustom=!!c.custom;
-   return '<div class="list-item" style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:9px;min-width:0"><img src="'+esc(c.image||"")+'" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:8px;background:#f1f5f9;flex:0 0 52px"><div style="min-width:0;flex:1"><strong>'+esc(c.name)+'</strong><div class="muted small">'+esc(c.rarity)+' ・ '+esc(c.title)+'</div><div class="muted small">'+(isCustom?'追加キャラクター':'標準キャラクター')+(c.active===false?' ・ 排出停止':' ・ 排出中')+'</div></div></div><div style="display:flex;gap:8px;width:100%"><button type="button" class="btn secondary" style="flex:1;min-height:42px" data-edit-id="'+esc(c.id)+'">編集</button><button type="button" class="btn danger" style="flex:1;min-height:42px" data-delete-id="'+esc(c.id)+'">削除</button></div></div>';
-  }).join(""):'<div class="empty">登録済みキャラクターはありません。</div>');
-  if(host){host.querySelectorAll("[data-edit-id]").forEach(button=>button.addEventListener("click",()=>editGachaCharacter(button.dataset.editId)));host.querySelectorAll("[data-delete-id]").forEach(button=>button.addEventListener("click",()=>deleteGachaCharacter(button.dataset.deleteId)));}
-
-  setStatus("読み込み完了："+allCards.length+"件（標準："+builtIn.length+"件・追加："+custom.length+"件）");
-  await refreshGacha();
+  if(!member.exists)throw new Error("このアカウントの家族メンバー登録が確認できません。");
+  if(gachaCatalogListeningFamilyId!==familyId){
+   if(gachaCatalogUnsubscribe)gachaCatalogUnsubscribe();
+   gachaCatalogListeningFamilyId=familyId;
+   setStatus("家族共通キャラクターをリアルタイム同期しています…");
+   gachaCatalogUnsubscribe=familyRef.collection("gacha").doc("catalog").collection("cards").onSnapshot(
+    snap=>renderFamilyGachaCatalogSnapshot(snap,host,status),
+    error=>{console.error("Gacha catalog realtime listener failed",error);setStatus("同期エラー ["+(error.code||"error")+"]："+(error.message||""));setHost('<div class="error small">キャラクター同期に失敗しました。家族共有の参加状態と通信を確認してください。</div>');}
+   );
+  }else{
+   setStatus("家族共通キャラクターの同期を確認しています…");
+   const snap=await familyRef.collection("gacha").doc("catalog").collection("cards").get({source:"server"});
+   renderFamilyGachaCatalogSnapshot(snap,host,status);
+  }
  }catch(e){
   console.error("Gacha catalog load failed",e);
   setHost('<div class="error small">読み込み失敗：'+esc(e.message||String(e))+'</div>');
