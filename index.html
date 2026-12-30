@@ -598,6 +598,22 @@
  <div id="familyShareMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">Googleログイン後に利用できます。</div>
 </section>
 
+
+<section class="card" id="gachaCharacterAdmin" style="margin:16px 0;padding:14px">
+ <div class="between"><strong>ガチャキャラクター登録・管理</strong><span class="pill">保護者用</span></div>
+ <p class="muted small">画像とキャラクター情報を登録すると、家族共通のガチャ・図鑑に反映されます。</p>
+ <input type="hidden" id="gachaCharacterId">
+ <div class="field"><label for="gachaCharacterName">キャラクター名 *</label><input id="gachaCharacterName" maxlength="40" placeholder="例：うさまる"></div>
+ <div class="grid"><div class="field"><label for="gachaCharacterRarity">レアリティ *</label><select id="gachaCharacterRarity"><option>N</option><option>R</option><option>SR</option><option>SSR</option><option>UR</option></select></div><div class="field"><label for="gachaCharacterEmoji">画像未設定時の絵文字</label><input id="gachaCharacterEmoji" maxlength="8" value="✨"></div></div>
+ <div class="field"><label for="gachaCharacterTitle">称号 *</label><input id="gachaCharacterTitle" maxlength="60" placeholder="例：星空の冒険家"></div>
+ <div class="field"><label for="gachaCharacterDescription">紹介文</label><textarea id="gachaCharacterDescription" maxlength="240" placeholder="キャラクターの説明"></textarea></div>
+ <div class="field"><label for="gachaCharacterImage">キャラクター画像 *</label><input id="gachaCharacterImage" type="file" accept="image/png,image/jpeg,image/webp"></div>
+ <div id="gachaCharacterPreview" class="hide" style="margin:8px 0;text-align:center"><img id="gachaCharacterPreviewImage" alt="画像プレビュー" style="width:120px;height:120px;object-fit:contain;border-radius:12px"></div>
+ <label class="small"><input type="checkbox" id="gachaCharacterActive" checked> ガチャの排出対象にする</label>
+ <div class="row" style="margin-top:10px"><button type="button" class="btn" id="gachaCharacterSaveBtn" onclick="saveGachaCharacter()">登録する</button><button type="button" class="btn secondary" onclick="resetGachaCharacterForm()">入力をクリア</button></div>
+ <div id="gachaCharacterAdminMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px"></div>
+ <div class="section-title">登録済みキャラクター</div><div id="gachaCharacterAdminList"><div class="empty">ログイン後に表示します。</div></div>
+</section>
 <div><h1 style="font-size:22px;margin:0">データ管理</h1><div class="muted">問題データの一括登録・更新・書き出し・バックアップを行います。</div></div>
 <div class="section-title">問題データの入出力</div>
 <div class="card">
@@ -815,7 +831,7 @@ firebaseAuth.onAuthStateChanged(user => {
     logout.classList.remove("hide");
     document.getElementById("firebaseQuestionDiffSyncBtn").classList.remove("hide");
     document.getElementById("pcAuthoritativeSyncBtn").classList.remove("hide");
-    refreshFamilyPanel().then(()=>startRealtimeCloudSync(user)).catch(error=>{console.error(error);startRealtimeCloudSync(user)});
+    refreshFamilyPanel().then(()=>{startRealtimeCloudSync(user);loadFamilyGachaCatalog();}).catch(error=>{console.error(error);startRealtimeCloudSync(user);loadFamilyGachaCatalog();});
   } else {
     status.textContent="未ログイン";
     email.textContent="";
@@ -2370,8 +2386,36 @@ async function refreshApp(){
 }
 
 
+
+async function loadFamilyGachaCatalog(){
+ const familyId=currentFamilyId(),host=document.getElementById("gachaCharacterAdminList");
+ if(!familyId||!firebaseAuth.currentUser){if(host)host.innerHTML='<div class="empty">Googleログインと家族共有の設定が必要です。</div>';return;}
+ try{
+  const snap=await firestore.collection("families").doc(familyId).collection("gacha").doc("catalog").collection("cards").get();
+  const custom=snap.docs.map(d=>({id:d.id,...d.data(),custom:true}));
+  const builtIn=gachaCatalog.filter(c=>!c.custom);
+  gachaCatalog=[...builtIn,...custom];gachaCardById=new Map(gachaCatalog.map(c=>[c.id,c]));
+  if(host)host.innerHTML=custom.length?custom.map(c=>'<div class="list-item"><div class="between"><div style="display:flex;align-items:center;gap:9px;min-width:0"><img src="'+esc(c.image||"")+'" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:8px;background:#f1f5f9"><div><strong>'+esc(c.name)+'</strong><div class="muted small">'+esc(c.rarity)+' ・ '+esc(c.title)+'</div><div class="muted small">'+(c.active===false?'排出停止':'排出中')+'</div></div></div><button class="btn secondary small" onclick="editGachaCharacter(\''+esc(c.id)+'\')">編集</button></div></div>').join(""):'<div class="empty">追加キャラクターはまだありません。</div>';
+  await refreshGacha();
+ }catch(e){console.error("Gacha catalog load failed",e);if(host)host.innerHTML='<div class="error small">キャラクター一覧を読み込めませんでした。家族共有を確認してください。</div>';}
+}
+function resetGachaCharacterForm(){["gachaCharacterId","gachaCharacterName","gachaCharacterTitle","gachaCharacterDescription"].forEach(id=>document.getElementById(id).value="");document.getElementById("gachaCharacterRarity").value="N";document.getElementById("gachaCharacterEmoji").value="✨";document.getElementById("gachaCharacterImage").value="";document.getElementById("gachaCharacterActive").checked=true;document.getElementById("gachaCharacterPreview").classList.add("hide");document.getElementById("gachaCharacterSaveBtn").textContent="登録する";}
+function editGachaCharacter(id){const c=gachaCardById.get(id);if(!c||!c.custom)return;document.getElementById("gachaCharacterId").value=c.id;document.getElementById("gachaCharacterName").value=c.name||"";document.getElementById("gachaCharacterRarity").value=c.rarity||"N";document.getElementById("gachaCharacterEmoji").value=c.emoji||"✨";document.getElementById("gachaCharacterTitle").value=c.title||"";document.getElementById("gachaCharacterDescription").value=c.description||"";document.getElementById("gachaCharacterActive").checked=c.active!==false;document.getElementById("gachaCharacterSaveBtn").textContent="変更を保存";if(c.image){document.getElementById("gachaCharacterPreviewImage").src=c.image;document.getElementById("gachaCharacterPreview").classList.remove("hide");}document.getElementById("gachaCharacterAdmin").scrollIntoView({behavior:"smooth",block:"start"});}
+document.getElementById("gachaCharacterImage").addEventListener("change",e=>{const file=e.target.files&&e.target.files[0];if(!file)return;if(!/^image\/(png|jpeg|webp)$/.test(file.type)||file.size>5*1024*1024){e.target.value="";document.getElementById("gachaCharacterAdminMessage").textContent="PNG・JPEG・WebP形式、5MB以内の画像を選択してください。";return;}document.getElementById("gachaCharacterPreviewImage").src=URL.createObjectURL(file);document.getElementById("gachaCharacterPreview").classList.remove("hide");});
+async function saveGachaCharacter(){
+ const msg=document.getElementById("gachaCharacterAdminMessage"),button=document.getElementById("gachaCharacterSaveBtn"),familyId=currentFamilyId(),user=firebaseAuth.currentUser;
+ const oldId=document.getElementById("gachaCharacterId").value.trim(),name=document.getElementById("gachaCharacterName").value.trim(),title=document.getElementById("gachaCharacterTitle").value.trim(),file=document.getElementById("gachaCharacterImage").files[0],existing=oldId?gachaCardById.get(oldId):null;
+ if(!user||!familyId){msg.textContent="Googleログインと家族共有の設定が必要です。";return;}if(!name||!title||(!file&&!existing?.image)){msg.textContent="キャラクター名・称号・画像を入力してください。";return;}
+ const id=oldId||("custom-"+name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+"-"+Date.now().toString(36));
+ button.disabled=true;msg.textContent="画像とキャラクター情報を保存しています…";
+ try{let image=existing?.image||"";if(file){const ref=firebaseStorage.ref().child("families/"+familyId+"/gacha/characters/"+id+".webp");await ref.put(file,{contentType:file.type});image=await ref.getDownloadURL();}
+  const data={id,name,title,rarity:document.getElementById("gachaCharacterRarity").value,emoji:document.getElementById("gachaCharacterEmoji").value.trim()||"✨",description:document.getElementById("gachaCharacterDescription").value.trim(),image,active:document.getElementById("gachaCharacterActive").checked};
+  await firebaseFunctions.httpsCallable("saveGachaCard")({familyId,card:data});msg.className="success small";msg.textContent="キャラクターを保存しました。家族共通のガチャに反映されます。";resetGachaCharacterForm();await loadFamilyGachaCatalog();
+ }catch(e){console.error("Save gacha character failed",e);msg.className="error small";msg.textContent=e.message||"保存できませんでした。";}finally{button.disabled=false;}
+}
+
 // Original family gacha UI. All draw decisions and ticket deductions are server-side.
-const gachaCatalog = [
+let gachaCatalog = [
  {id:"mame-maru",image:"assets/gacha/mame-maru.svg",name:"まめまる",rarity:"N",title:"はじまりのタネ",emoji:"🌱",description:"小さな一歩を応援する、芽吹きの精霊。"},
  {id:"pika-piyo",image:"assets/gacha/pika-piyo.svg",name:"ぴかぴよ",rarity:"N",title:"ひらめきのヒヨコ",emoji:"🐥",description:"ひらめくたびに頭のランプが光る。"},
  {id:"kumo-n",image:"assets/gacha/kumo-suke.svg",name:"くもすけ",rarity:"N",title:"ふわふわ雲使い",emoji:"☁️",description:"つまずいた心をふわっと軽くする。"},
@@ -2399,7 +2443,7 @@ const gachaCatalog = [
 ];
 
 function gachaImageMarkup(card,extraClass=""){const src=card&&card.image?card.image:"";return src?'<img class="'+extraClass+'" src="'+src+'" alt="'+(card.name||"キャラクター")+'" loading="lazy">':(card.emoji||"✨");}
-const gachaCardById=new Map(gachaCatalog.map(card=>[card.id,card]));
+let gachaCardById=new Map(gachaCatalog.map(card=>[card.id,card]));
 function japanDayKeyForGacha(){const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));return values.year+"-"+values.month+"-"+values.day;}
 function renderGachaCollection(owned){
  const host=document.getElementById("gachaCollection");if(!host)return;
