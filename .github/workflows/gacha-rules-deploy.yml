@@ -1,10 +1,10 @@
-name: Deploy gacha Firestore rules (production, manual only)
+name: Deploy Firebase security rules (production, manual only)
 
 on:
   workflow_dispatch:
     inputs:
       confirm_rules_deploy:
-        description: "本番Firestoreルールを更新することを確認しました"
+        description: "本番Storageルールを更新することを確認しました"
         required: true
         type: choice
         options:
@@ -47,5 +47,5 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
 
-      - name: Deploy Firestore rules only
-        run: npx --yes firebase-tools@latest deploy --only firestore:rules --project juken-study-pwa --config firebase.json
+      - name: Deploy Storage rules only
+        run: npx --yes firebase-tools@latest deploy --only storage --project juken-study-pwa --config firebase.json
