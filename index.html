@@ -2533,7 +2533,8 @@ function japanDayKeyForGacha(){const parts=new Intl.DateTimeFormat("en-CA",{time
 function renderGachaCollection(owned){
  const host=document.getElementById("gachaCollection");if(!host)return;
  const map=new Map(owned.map(x=>[x.id,x]));
- host.innerHTML=gachaCatalog.map(card=>{
+ const visibleCatalog=gachaCatalog.filter(card=>card.active!==false);
+ host.innerHTML=visibleCatalog.map(card=>{
   const found=map.get(card.id),count=found?Number(found.count||0):0;
   return '<div class="gacha-card '+card.rarity+'">'+
    '<span class="gacha-rarity '+card.rarity+'">'+card.rarity+'</span>'+
@@ -2544,7 +2545,7 @@ function renderGachaCollection(owned){
    (count?'<div class="muted small" style="margin-top:4px">'+card.description+'</div>':'')+
   '</div>';
  }).join("");
- document.getElementById("gachaOwnedCount").textContent=owned.length+" / "+gachaCatalog.length;
+ document.getElementById("gachaOwnedCount").textContent=visibleCatalog.filter(card=>map.has(card.id)&&Number(map.get(card.id).count||0)>0).length+" / "+visibleCatalog.length;
 }
 async function refreshGacha(){
  const message=document.getElementById("gachaMessage"),button=document.getElementById("gachaDrawBtn"),tenButton=document.getElementById("gachaDrawTenBtn");
