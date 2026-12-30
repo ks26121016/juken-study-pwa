@@ -468,6 +468,30 @@ exports.saveGachaCard = onCall({ region: REGION }, async (request) => {
   return {success:true,id};
 });
 
+
+/** Delete a family-managed character from the draw catalog. Existing collections/history are intentionally retained. */
+exports.deleteGachaCard = onCall({ region: REGION }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
+  const uid = request.auth.uid;
+  const familyId = String(request.data?.familyId || "");
+  const id = String(request.data?.id || "");
+  if (!familyId) throw new HttpsError("invalid-argument", "家族IDが必要です。");
+  if (!/^[a-z0-9][a-z0-9-]{1,79}$/.test(id)) {
+    throw new HttpsError("invalid-argument", "キャラクターIDが不正です。");
+  }
+  const root = db.collection("families").doc(familyId);
+  const member = await root.collection("members").doc(uid).get();
+  if (!member.exists) throw new HttpsError("permission-denied", "この家族データへの参加が確認できません。");
+  if (!["owner", "parent", "guardian", "member"].includes(String(member.data()?.role || ""))) {
+    throw new HttpsError("permission-denied", "保護者アカウントのみ削除できます。");
+  }
+  const ref = root.collection("gacha").doc("catalog").collection("cards").doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "キャラクターが見つかりません。");
+  await ref.delete();
+  return { success: true, id };
+});
+
 exports.drawGacha = onCall({ region: REGION }, async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
   const uid = request.auth.uid;
