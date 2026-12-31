@@ -1150,9 +1150,16 @@ async function refreshFamilyPanel(){
    if(!member.exists){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;create.disabled=false;setFamilyMessage("保存されている家族情報を確認できません。管理者端末で共有状態を確認してください。",true);return}
    // Publish the verified membership for this user's other browser/PWA contexts.
    await firestore.collection("users").doc(user.uid).collection("meta").doc("familyMembership").set({familyId:fid,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
-   const imageMigration=await copyPersonalImagesIntoFamily(user,fid);
+   // Enable invite issuance immediately after membership verification. Image migration
+   // can take a long time on mobile and must not block family sharing controls.
    if(state)state.textContent="共有中";if(invite)invite.disabled=false;if(create)create.disabled=true;
-   setFamilyMessage("画像確認："+imageMigration.checked+"枚／移行："+imageMigration.copied+"枚／既存："+imageMigration.already+"枚／個人領域に見つからない："+imageMigration.missing+"枚／失敗："+imageMigration.failed+"件（問題 "+imageMigration.questionCount+"件）",imageMigration.failed>0);
+   setFamilyMessage("家族共有を確認しました。画像の確認・移行をバックグラウンドで実行します。招待コードは発行できます。");
+   copyPersonalImagesIntoFamily(user,fid).then(imageMigration=>{
+    setFamilyMessage("画像確認："+imageMigration.checked+"枚／移行："+imageMigration.copied+"枚／既存："+imageMigration.already+"枚／個人領域に見つからない："+imageMigration.missing+"枚／失敗："+imageMigration.failed+"件（問題 "+imageMigration.questionCount+"件）",imageMigration.failed>0);
+   }).catch(e=>{
+    console.warn("Background family image migration failed:",e);
+    setFamilyMessage("家族共有は利用できます。画像の自動移行は失敗しました："+(e.message||e),true);
+   });
   }catch(e){
    if(e&&e.code==="permission-denied"){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;if(create)create.disabled=false;setFamilyMessage("このGoogleアカウントの家族参加状態を確認できません。管理者端末で共有状態を確認してください。",true);return}
    if(state)state.textContent="確認エラー";setFamilyMessage("家族情報を確認できません ["+(e.code||"error")+"]："+e.message,true);
