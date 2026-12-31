@@ -1,6 +1,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { getStorage } = require("firebase-admin/storage");
 const { createHash } = require("node:crypto");
 
 initializeApp();
@@ -716,3 +717,91 @@ exports.drawGacha = onCall({ region: REGION }, async (request) => {
     };
   });
 });
+
+
+/**
+ * Copy legacy family question images directly inside Cloud Storage.
+ * This avoids browser download/CORS failures on mobile Safari.
+ * Source files are never deleted and existing target files are never overwritten.
+ */
+exports.recoverFamilyQuestionImages = onCall(
+  { region: REGION, timeoutSeconds: 540, memory: "1GiB" },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
+    const uid = request.auth.uid;
+    const sourceFamilyId = String(request.data?.sourceFamilyId || "");
+    const targetFamilyId = String(request.data?.targetFamilyId || "");
+    if (!sourceFamilyId || !targetFamilyId || sourceFamilyId === targetFamilyId) {
+      throw new HttpsError("invalid-argument", "旧共有先と現在の共有先を確認してください。");
+    }
+    const allowedId = /^[A-Za-z0-9_-]{6,64}$/;
+    if (!allowedId.test(sourceFamilyId) || !allowedId.test(targetFamilyId)) {
+      throw new HttpsError("invalid-argument", "共有先IDが不正です。");
+    }
+
+    const sourceMember = await db.collection("families").doc(sourceFamilyId).collection("members").doc(uid).get();
+    const targetMember = await db.collection("families").doc(targetFamilyId).collection("members").doc(uid).get();
+    if (!sourceMember.exists || !targetMember.exists) {
+      throw new HttpsError("permission-denied", "旧共有先と現在の共有先の両方に参加しているアカウントでログインしてください。");
+    }
+    const allowedRoles = ["owner", "parent", "guardian"];
+    if (!allowedRoles.includes(String(sourceMember.data()?.role || "")) ||
+        !allowedRoles.includes(String(targetMember.data()?.role || ""))) {
+      throw new HttpsError("permission-denied", "画像の復旧には両方の共有先で保護者権限が必要です。");
+    }
+
+    const bucket = getStorage().bucket();
+    const sourcePrefix = "families/" + sourceFamilyId + "/questions/";
+    const targetPrefix = "families/" + targetFamilyId + "/questions/";
+    const [files] = await bucket.getFiles({ prefix: sourcePrefix });
+    const imageFiles = files.filter((file) => {
+      const relative = file.name.slice(sourcePrefix.length);
+      const parts = relative.split("/");
+      return parts.length === 2 && /^[A-Za-z0-9_-]{1,128}$/.test(parts[0]) &&
+        /^image(?:-[2-5])?\\.webp$/i.test(parts[1]);
+    });
+
+    let copied = 0, already = 0, failed = 0;
+    const failures = [];
+    const highestByQuestion = new Map();
+    for (const sourceFile of imageFiles) {
+      const relative = sourceFile.name.slice(sourcePrefix.length);
+      const targetFile = bucket.file(targetPrefix + relative);
+      const questionId = relative.split("/")[0];
+      const imageName = relative.split("/")[1];
+      const imageNumber = imageName === "image.webp" ? 1 : Number(imageName.match(/^image-([2-5])\\.webp$/i)?.[1] || 0);
+      try {
+        const [exists] = await targetFile.exists();
+        if (exists) {
+          already++;
+        } else {
+          await sourceFile.copy(targetFile);
+          copied++;
+        }
+        if (imageNumber) highestByQuestion.set(questionId, Math.max(highestByQuestion.get(questionId) || 0, imageNumber));
+      } catch (error) {
+        failed++;
+        if (failures.length < 5) failures.push((error.code ? String(error.code) + ": " : "") + (error.message || String(error)));
+      }
+    }
+
+    const targetQuestions = db.collection("families").doc(targetFamilyId).collection("questions");
+    let batch = db.batch(), batchCount = 0;
+    for (const [questionId, imageCount] of highestByQuestion.entries()) {
+      batch.set(targetQuestions.doc(questionId), { hasImage: true, imageCount }, { merge: true });
+      batchCount++;
+      if (batchCount === 400) { await batch.commit(); batch = db.batch(); batchCount = 0; }
+    }
+    if (batchCount) await batch.commit();
+
+    return {
+      success: true,
+      sourceFileCount: imageFiles.length,
+      copied,
+      already,
+      failed,
+      questionsUpdated: highestByQuestion.size,
+      failures
+    };
+  }
+);
