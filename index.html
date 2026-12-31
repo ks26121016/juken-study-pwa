@@ -1266,7 +1266,10 @@ async function recoverQuestionImagesFromOldFamily(){
   const fullSourceId=knownOldFamilyIds[sourceId.toUpperCase()];
   if(!fullSourceId)throw new Error("この旧共有IDの参照先は未登録です。管理者に確認してください。");
   const memberRef=firestore.collection("families").doc(fullSourceId).collection("members").doc(user.uid);
-  const memberSnap=await memberRef.get({source:"server"});
+  const memberSnap=await Promise.race([
+   memberRef.get({source:"server"}),
+   new Promise((_,reject)=>setTimeout(()=>reject(new Error("旧共有先への確認が12秒以内に完了しませんでした。通信またはFirestoreの応答待ちで停止しています。画面を再読み込みしてから、通信状態を確認してください。")),12000))
+  ]);
   // The document path is already members/{user.uid}; trust the authenticated UID-bound path.
   // Older member documents may have a missing or stale duplicate uid field.
   if(!memberSnap.exists){
