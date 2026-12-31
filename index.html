@@ -1267,7 +1267,7 @@ async function recoverQuestionImagesFromOldFamily(){
   // The document path is already members/{user.uid}; trust the authenticated UID-bound path.
   // Older member documents may have a missing or stale duplicate uid field.
   if(!memberSnap.exists){
-   throw new Error("旧共有先にこのGoogleアカウントのメンバー記録が見つかりません。");
+   throw new Error("旧共有先にログイン中アカウントのメンバー記録がありません。ログインメール："+(user.email||"不明")+"／現在のUID："+user.uid+"。旧共有先のメンバーUIDと照合してください。");
   }
   const result=await copyFamilyImagesIntoFamily(user,fullSourceId,targetId);
   if(status)status.textContent="確認完了：コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
