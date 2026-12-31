@@ -744,40 +744,43 @@ exports.recoverFamilyQuestionImages = onCall(
     if (!sourceMember.exists || !targetMember.exists) {
       throw new HttpsError("permission-denied", "旧共有先と現在の共有先の両方に参加しているアカウントでログインしてください。");
     }
-    // Membership in both families is the authorization boundary. In this app,
-    // invited parent accounts are stored with role "member", so requiring an
-    // owner/guardian role here would incorrectly reject valid family users.
-    // The callable only copies question images and never deletes source data.
-
 
     const bucket = getStorage().bucket();
-    const sourcePrefix = "families/" + sourceFamilyId + "/questions/";
-    const targetPrefix = "families/" + targetFamilyId + "/questions/";
-    const [files] = await bucket.getFiles({ prefix: sourcePrefix });
-    const imageFiles = files.filter((file) => {
-      const relative = file.name.slice(sourcePrefix.length);
-      const parts = relative.split("/");
-      return parts.length === 2 && /^[A-Za-z0-9_-]{1,128}$/.test(parts[0]) &&
-        /^image(?:-[2-5])?\\.webp$/i.test(parts[1]);
-    });
+    const prefixes = [
+      { label: "旧共有先", prefix: "families/" + sourceFamilyId + "/questions/" },
+      { label: "個人領域", prefix: "users/" + uid + "/questions/" }
+    ];
+    const candidates = new Map();
+    const scanCounts = {};
+    for (const item of prefixes) {
+      const [files] = await bucket.getFiles({ prefix: item.prefix });
+      let count = 0;
+      for (const file of files) {
+        const relative = file.name.slice(item.prefix.length);
+        const parts = relative.split("/");
+        if (parts.length !== 2 || !/^[A-Za-z0-9_-]{1,128}$/.test(parts[0]) ||
+            !/^image(?:-[2-5])?\.webp$/i.test(parts[1])) continue;
+        count++;
+        if (!candidates.has(relative) || item.label === "旧共有先") {
+          candidates.set(relative, { file, location: item.label });
+        }
+      }
+      scanCounts[item.label] = count;
+    }
 
     let copied = 0, already = 0, failed = 0;
     const failures = [];
     const highestByQuestion = new Map();
-    for (const sourceFile of imageFiles) {
-      const relative = sourceFile.name.slice(sourcePrefix.length);
-      const targetFile = bucket.file(targetPrefix + relative);
-      const questionId = relative.split("/")[0];
-      const imageName = relative.split("/")[1];
-      const imageNumber = imageName === "image.webp" ? 1 : Number(imageName.match(/^image-([2-5])\\.webp$/i)?.[1] || 0);
+    for (const [relative, candidate] of candidates.entries()) {
+      const targetFile = bucket.file("families/" + targetFamilyId + "/questions/" + relative);
+      const parts = relative.split("/");
+      const questionId = parts[0];
+      const imageName = parts[1];
+      const imageNumber = imageName === "image.webp" ? 1 : Number(imageName.match(/^image-([2-5])\.webp$/i)?.[1] || 0);
       try {
         const [exists] = await targetFile.exists();
-        if (exists) {
-          already++;
-        } else {
-          await sourceFile.copy(targetFile);
-          copied++;
-        }
+        if (exists) already++;
+        else { await candidate.file.copy(targetFile); copied++; }
         if (imageNumber) highestByQuestion.set(questionId, Math.max(highestByQuestion.get(questionId) || 0, imageNumber));
       } catch (error) {
         failed++;
@@ -796,10 +799,10 @@ exports.recoverFamilyQuestionImages = onCall(
 
     return {
       success: true,
-      sourceFileCount: imageFiles.length,
-      copied,
-      already,
-      failed,
+      sourceFileCount: candidates.size,
+      oldFamilyFileCount: scanCounts["旧共有先"] || 0,
+      personalFileCount: scanCounts["個人領域"] || 0,
+      copied, already, failed,
       questionsUpdated: highestByQuestion.size,
       failures
     };
