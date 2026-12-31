@@ -1341,24 +1341,36 @@ async function joinFamilySpace(){
    const snap=await tx.get(inviteRef);
    if(!snap.exists)throw new Error("招待コードが見つかりません。");
    const inv=snap.data();
-   if(!inv.familyId||(!inv.expiresAt||inv.expiresAt.toMillis()<Date.now())||inv.claimedBy)throw new Error("招待コードは期限切れ、または使用済みです。");
+   if(!inv.familyId)throw new Error("招待コードの共有先が不正です。");
    familyId=String(inv.familyId);
    const memberRef=firestore.collection("families").doc(familyId).collection("members").doc(user.uid);
    const memberSnap=await tx.get(memberRef);
+   const alreadyClaimedByMe=inv.claimedBy===user.uid&&memberSnap.exists;
+   if(inv.claimedBy&&!alreadyClaimedByMe)throw new Error("招待コードは別のアカウントで使用済みです。");
+   if(!alreadyClaimedByMe&&(!inv.expiresAt||inv.expiresAt.toMillis()<Date.now()))throw new Error("招待コードの有効期限が切れています。");
    if(!memberSnap.exists)tx.set(memberRef,{uid:user.uid,email:user.email||"",role:"member",inviteCode:code,joinedAt:firebase.firestore.FieldValue.serverTimestamp()});
-   tx.update(inviteRef,{claimedBy:user.uid,claimedAt:Date.now()});
+   if(!alreadyClaimedByMe)tx.update(inviteRef,{claimedBy:user.uid,claimedAt:Date.now()});
   });
-  if(currentId!==familyId){
-   await copyPersonalDataIntoFamily(user,familyId);
-   if(currentId)await copyFamilyImagesIntoFamily(user,currentId,familyId);
-  }
+  // 参加確定後は先に同期先を切り替える。データ・画像コピーの失敗で旧IDに戻らないようにする。
   localStorage.setItem("jukenStudy.familyId",familyId);
   await firestore.collection("users").doc(user.uid).collection("meta").doc("familyMembership").set({familyId,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
   field.value="";
   if(gachaCatalogUnsubscribe){gachaCatalogUnsubscribe();gachaCatalogUnsubscribe=null;gachaCatalogListeningFamilyId="";}
   await refreshFamilyPanel();
   await loadFamilyGachaCatalog();
-  setFamilyMessage("家族共有を切り替えました。同期先："+familyId.slice(-6)+"。以前の家族データは削除していません。");
+  setFamilyMessage("同期先を "+familyId.slice(-6)+" に切り替えました。旧データは削除していません。問題・画像データをバックグラウンドで確認しています…");
+  if(currentId!==familyId){
+   (async()=>{
+    try{
+     await copyPersonalDataIntoFamily(user,familyId);
+     if(currentId)await copyFamilyImagesIntoFamily(user,currentId,familyId);
+     setFamilyMessage("同期先 "+familyId.slice(-6)+" への切替完了。問題・画像データの確認も完了しました。旧データは削除していません。");
+    }catch(copyError){
+     console.error("Family switch background copy failed:",copyError);
+     setFamilyMessage("同期先は "+familyId.slice(-6)+" に切替済みです。問題・画像の追加コピーのみ失敗しました："+(copyError.message||copyError)+"。同期先は変更されていません。",true);
+    }
+   })();
+  }
  }catch(e){console.error(e);setFamilyMessage("参加・切替できません ["+(e.code||"error")+"]："+e.message,true)}
  finally{btn.disabled=false}
 }
