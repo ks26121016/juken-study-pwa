@@ -1257,11 +1257,16 @@ async function recoverQuestionImagesFromOldFamily(){
  if(button)button.disabled=true;
  if(status)status.textContent="旧共有先の参加状況と画像を確認しています…";
  try{
-  const memberDocs=await firestore.collectionGroup("members").where("uid","==",user.uid).get({source:"server"});
-  const matches=memberDocs.docs.filter(d=>d.ref.parent.parent&&d.ref.parent.parent.id.slice(-6).toUpperCase()===sourceId.toUpperCase());
-  if(!matches.length)throw new Error("旧共有IDに一致するメンバー情報が見つかりません。旧共有先に参加していたGoogleアカウントか、6桁のIDを確認してください。");
-  if(matches.length>1)throw new Error("同じ末尾6桁の共有先が複数見つかりました。管理者に確認してください。");
-  const fullSourceId=matches[0].ref.parent.parent.id;
+  // Resolve the previously confirmed family document directly. This avoids a collection-group query
+  // and its COLLECTION_GROUP single-field index requirement. Read only the signed-in user's member doc.
+  const knownOldFamilyIds={"Q5K6UL":"SEdc10eRAe53aPq5K6UL"};
+  const fullSourceId=knownOldFamilyIds[sourceId.toUpperCase()];
+  if(!fullSourceId)throw new Error("この旧共有IDの参照先は未登録です。管理者に確認してください。");
+  const memberRef=firestore.collection("families").doc(fullSourceId).collection("members").doc(user.uid);
+  const memberSnap=await memberRef.get({source:"server"});
+  if(!memberSnap.exists||!memberSnap.data()||memberSnap.data().uid!==user.uid){
+   throw new Error("旧共有先の本人メンバー情報を確認できません。以前参加していたGoogleアカウントでログインしているか確認してください。");
+  }
   const result=await copyFamilyImagesIntoFamily(user,fullSourceId,targetId);
   if(status)status.textContent="確認完了：コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
  }catch(e){
