@@ -731,7 +731,7 @@ exports.recoverFamilyQuestionImages = onCall(
     const uid = request.auth.uid;
     const sourceFamilyId = String(request.data?.sourceFamilyId || "");
     const targetFamilyId = String(request.data?.targetFamilyId || "");
-    if (!sourceFamilyId || !targetFamilyId || sourceFamilyId === targetFamilyId) {
+    if (!sourceFamilyId || !targetFamilyId) {
       throw new HttpsError("invalid-argument", "旧共有先と現在の共有先を確認してください。");
     }
     const allowedId = /^[A-Za-z0-9_-]{6,64}$/;
