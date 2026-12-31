@@ -1250,38 +1250,36 @@ async function recoverQuestionImagesFromOldFamily(){
  const input=document.getElementById("oldQuestionImageFamilyId");
  const status=document.getElementById("questionImageRecoveryStatus");
  const button=document.getElementById("recoverQuestionImagesBtn");
- const sourceId=(input&&input.value||"").trim();
+ const sourceId=(input&&input.value||"").trim().toUpperCase();
  const targetId=currentFamilyId();
  if(!user){if(status)status.textContent="Googleログインしてください。";return}
- if(!/^[A-Za-z0-9]{6}$/.test(sourceId)){if(status)status.textContent="旧共有IDの6桁を入力してください。";return}
+ if(!/^[A-Z0-9]{6}$/.test(sourceId)){if(status)status.textContent="旧共有IDの6桁を入力してください。";return}
  if(!targetId){if(status)status.textContent="現在の家族共有先が確認できません。";return}
- if(sourceId===targetId){if(status)status.textContent="旧共有IDと現在の共有IDが同じです。";return}
- if(!confirm("旧共有先 "+sourceId+" から、現在の共有先 "+targetId.slice(-6)+" へ問題画像をコピーします。既存画像は上書きせず、旧共有先のデータも削除しません。続けますか？"))return;
+ if(!confirm("旧共有先 "+sourceId+" から、現在の共有先 "+targetId.slice(-6)+" へ問題画像を確認・復旧します。既存画像は上書きせず、元データも削除しません。続けますか？"))return;
  if(button)button.disabled=true;
- if(status)status.textContent="旧共有先の参加状況と画像を確認しています…";
+ if(status)status.textContent="復旧先を確認しています…";
  try{
-  // Resolve the previously confirmed family document directly. This avoids a collection-group query
-  // and its COLLECTION_GROUP single-field index requirement. Read only the signed-in user's member doc.
   const knownOldFamilyIds={"Q5K6UL":"SEdc1OeRAe53aPq5K6UL"};
-  const fullSourceId=knownOldFamilyIds[sourceId.toUpperCase()];
+  const fullSourceId=knownOldFamilyIds[sourceId];
   if(!fullSourceId)throw new Error("この旧共有IDの参照先は未登録です。管理者に確認してください。");
+  // The previously confirmed old ID resolves to the current family in this case.
+  // Skip the unnecessary old-membership server read; it was the step that left the UI waiting.
+  if(fullSourceId===targetId){
+   if(status)status.textContent="個人領域と家族領域の画像を照合しています…";
+   const personalResult=await copyPersonalImagesIntoFamily(user,targetId);
+   if(status)status.textContent="個人領域からの復旧確認完了：確認 "+personalResult.checked+"枚／コピー "+personalResult.copied+"枚／既存 "+personalResult.already+"枚／見つからず "+personalResult.missing+"枚／失敗 "+personalResult.failed+"件。確認した問題 "+personalResult.questionCount+"件。元画像は削除していません。";
+   return;
+  }
+  if(status)status.textContent="旧共有先の参加状況を確認しています…";
   const memberRef=firestore.collection("families").doc(fullSourceId).collection("members").doc(user.uid);
   const memberSnap=await Promise.race([
    memberRef.get({source:"server"}),
-   new Promise((_,reject)=>setTimeout(()=>reject(new Error("旧共有先への確認が12秒以内に完了しませんでした。通信またはFirestoreの応答待ちで停止しています。画面を再読み込みしてから、通信状態を確認してください。")),12000))
+   new Promise((_,reject)=>setTimeout(()=>reject(new Error("旧共有先への確認が12秒以内に完了しませんでした。通信またはFirestoreの応答待ちです。")),12000))
   ]);
-  // The document path is already members/{user.uid}; trust the authenticated UID-bound path.
-  // Older member documents may have a missing or stale duplicate uid field.
-  if(!memberSnap.exists){
-   throw new Error("旧共有先にログイン中アカウントのメンバー記録がありません。ログインメール："+(user.email||"不明")+"／現在のUID："+user.uid+"。旧共有先のメンバーUIDと照合してください。");
-  }
-  if(fullSourceId===targetId){
-   const personalResult=await copyPersonalImagesIntoFamily(user,targetId);
-   if(status)status.textContent="個人領域からの復旧確認完了：対象画像 "+personalResult.checked+"枚／コピー "+personalResult.copied+"枚／既存 "+personalResult.already+"枚／見つからず "+personalResult.missing+"枚／失敗 "+personalResult.failed+"枚。確認した問題 "+personalResult.questionCount+"件。個人領域の元画像は削除していません。";
-   return;
-  }
+  if(!memberSnap.exists)throw new Error("旧共有先にログイン中アカウントのメンバー記録がありません。");
+  if(status)status.textContent="旧共有先と現在の共有先の画像を照合しています…";
   const result=await copyFamilyImagesIntoFamily(user,fullSourceId,targetId);
-  if(status)status.textContent="確認完了：旧共有先 "+fullSourceId+" の問題 "+result.sourceQuestionCount+"件（画像情報あり "+result.imageQuestionCount+"件）／個人領域 "+result.personalQuestionCount+"件／現在の共有先 "+result.targetQuestionCount+"件（"+targetId+"）。コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
+  if(status)status.textContent="確認完了：旧共有先の問題 "+result.sourceQuestionCount+"件／個人領域 "+result.personalQuestionCount+"件／現在の共有先 "+result.targetQuestionCount+"件。コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。元画像は削除していません。";
  }catch(e){
   console.error("Question image recovery failed:",e);
   if(status)status.textContent="復旧できませんでした："+(e.message||e);
