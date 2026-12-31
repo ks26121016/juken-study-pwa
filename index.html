@@ -1259,7 +1259,7 @@ async function recoverQuestionImagesFromOldFamily(){
  try{
   // Resolve the previously confirmed family document directly. This avoids a collection-group query
   // and its COLLECTION_GROUP single-field index requirement. Read only the signed-in user's member doc.
-  const knownOldFamilyIds={"Q5K6UL":"SEdc10eRAe53aPq5K6UL"};
+  const knownOldFamilyIds={"Q5K6UL":"SEdc1OeRAe53aPq5K6UL"};
   const fullSourceId=knownOldFamilyIds[sourceId.toUpperCase()];
   if(!fullSourceId)throw new Error("この旧共有IDの参照先は未登録です。管理者に確認してください。");
   const memberRef=firestore.collection("families").doc(fullSourceId).collection("members").doc(user.uid);
