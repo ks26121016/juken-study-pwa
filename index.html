@@ -596,6 +596,12 @@
  <div class="row" style="margin-top:8px"><input id="familyInviteInput" inputmode="text" autocomplete="off" maxlength="12" placeholder="招待コードを入力" style="flex:1;min-width:130px;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn small" id="joinFamilyBtn" onclick="joinFamilySpace()">家族に参加</button></div>
  <div id="familyInviteOutput" class="notice hide" style="margin-top:9px"></div>
  <div id="familyShareMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">Googleログイン後に利用できます。</div>
+ <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+  <strong class="small">旧共有先から問題画像を復旧</strong>
+  <p class="muted small" style="margin:5px 0">共有先を切り替える前のID（6桁）を入力します。旧データは削除しません。</p>
+  <div class="row" style="gap:8px;align-items:center"><input id="oldQuestionImageFamilyId" inputmode="text" maxlength="6" placeholder="旧共有ID 6桁" style="flex:1;min-width:0;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn secondary small" id="recoverQuestionImagesBtn" onclick="recoverQuestionImagesFromOldFamily()">画像を復旧</button></div>
+  <div id="questionImageRecoveryStatus" class="muted small" role="status" aria-live="polite" style="margin-top:7px"></div>
+ </div>
 </section>
 
 
@@ -1235,6 +1241,30 @@ async function copyPersonalDataIntoFamily(user,familyId){
  const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
  for(const col of ["questions","logs"]){const [source,target]=await Promise.all([personal.collection(col).get({source:"server"}),family.collection(col).get({source:"server"})]);const existing=new Set(target.docs.map(d=>d.id));const missing=source.docs.filter(d=>!existing.has(d.id));for(let i=0;i<missing.length;i+=400){const batch=firestore.batch();missing.slice(i,i+400).forEach(d=>batch.set(family.collection(col).doc(d.id),d.data(),{merge:false}));await batch.commit()}}
  await copyPersonalImagesIntoFamily(user,familyId);
+}
+async function recoverQuestionImagesFromOldFamily(){
+ const user=firebaseAuth.currentUser;
+ const input=document.getElementById("oldQuestionImageFamilyId");
+ const status=document.getElementById("questionImageRecoveryStatus");
+ const button=document.getElementById("recoverQuestionImagesBtn");
+ const sourceId=(input&&input.value||"").trim();
+ const targetId=currentFamilyId();
+ if(!user){if(status)status.textContent="Googleログインしてください。";return}
+ if(!/^[A-Za-z0-9]{6}$/.test(sourceId)){if(status)status.textContent="旧共有IDの6桁を入力してください。";return}
+ if(!targetId){if(status)status.textContent="現在の家族共有先が確認できません。";return}
+ if(sourceId===targetId){if(status)status.textContent="旧共有IDと現在の共有IDが同じです。";return}
+ if(!confirm("旧共有先 "+sourceId+" から、現在の共有先 "+targetId.slice(-6)+" へ問題画像をコピーします。既存画像は上書きせず、旧共有先のデータも削除しません。続けますか？"))return;
+ if(button)button.disabled=true;
+ if(status)status.textContent="旧共有先の参加状況と画像を確認しています…";
+ try{
+  const member=await firestore.collection("families").doc(sourceId).collection("members").doc(user.uid).get({source:"server"});
+  if(!member.exists)throw new Error("このGoogleアカウントは旧共有先のメンバーとして確認できません。旧共有先に参加していたアカウントでログインしてください。");
+  const result=await copyFamilyImagesIntoFamily(user,sourceId,targetId);
+  if(status)status.textContent="確認完了：コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
+ }catch(e){
+  console.error("Question image recovery failed:",e);
+  if(status)status.textContent="復旧できませんでした："+(e.message||e);
+ }finally{if(button)button.disabled=false}
 }
 async function createFamilySpace(){
  const user=firebaseAuth.currentUser;if(!user){setFamilyMessage("先にGoogleログインしてください。",true);return}if(currentFamilyId()){setFamilyMessage("すでに家族共有に参加しています。");return}
