@@ -619,7 +619,13 @@
  <label class="small"><input type="checkbox" id="gachaCharacterActive" checked> ガチャの排出対象にする</label>
  <div class="row" style="margin-top:10px"><button type="button" class="btn" id="gachaCharacterSaveBtn" onclick="saveGachaCharacter()">登録する</button><button type="button" class="btn secondary" onclick="resetGachaCharacterForm()">入力をクリア</button></div>
  <div id="gachaCharacterAdminMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px"></div>
- <div class="section-title">登録済みキャラクター</div><div class="row" style="gap:6px;margin:6px 0"><button type="button" class="btn secondary small" id="gachaCharacterReloadBtn">一覧を再読み込み</button><span id="gachaCharacterAdminStatus" class="muted small" role="status" aria-live="polite">画面更新確認 v20261230-2</span></div><div id="gachaCharacterAdminList"><div class="empty">ログイン状態と家族共有情報を確認しています。</div></div>
+ <div class="card" style="margin:12px 0;border:1px solid #e0c98e;background:#fffaf0">
+ <strong class="small">旧家族共有のガチャデータ統合</strong>
+ <p class="muted small" style="margin:5px 0">旧共有先の登録キャラクター・図鑑・残高・履歴を現在の家族共有へ追加します。旧共有先のデータは削除しません。同じ移行元は二重加算されません。</p>
+ <button type="button" class="btn secondary" id="mergeLegacyGachaBtn" onclick="mergeLegacyFamilyGachaData()">旧共有先から統合する</button>
+ <div id="mergeLegacyGachaStatus" class="muted small" role="status" aria-live="polite" style="margin-top:8px"></div>
+</div>
+<div class="section-title">登録済みキャラクター</div><div class="row" style="gap:6px;margin:6px 0"><button type="button" class="btn secondary small" id="gachaCharacterReloadBtn">一覧を再読み込み</button><span id="gachaCharacterAdminStatus" class="muted small" role="status" aria-live="polite">画面更新確認 v20261230-2</span></div><div id="gachaCharacterAdminList"><div class="empty">ログイン状態と家族共有情報を確認しています。</div></div>
 </details>
 </section>
 <div><h1 style="font-size:22px;margin:0">データ管理</h1><div class="muted">問題データの一括登録・更新・書き出し・バックアップを行います。</div></div>
@@ -2569,6 +2575,39 @@ function renderFamilyGachaCatalogSnapshot(snap,host,status){
  if(status)status.textContent="同期先："+(window.gachaCurrentFamilyLabel||"未確認")+" ／ 取得："+allCards.length+"件（標準："+builtIn.length+"件・家族追加："+custom.length+"件）";
  refreshGacha();
 }
+
+async function mergeLegacyFamilyGachaData(){
+ const button=document.getElementById("mergeLegacyGachaBtn");
+ const status=document.getElementById("mergeLegacyGachaStatus");
+ const user=firebaseAuth.currentUser;
+ const sourceFamilyId="SEdc1OeRAe53aPq5K6UL";
+ const expectedTargetFamilyId="tNF3sObd2fYKfQbNb1Wh";
+ if(!user){status.textContent="Googleログインが必要です。";return;}
+ button.disabled=true;
+ try{
+  status.textContent="現在の家族共有先を確認しています…";
+  const targetFamilyId=await resolveVerifiedGachaFamilyId(user);
+  if(targetFamilyId!==expectedTargetFamilyId){
+   throw new Error("現在の同期先が統合先（bNb1Wh）ではありません。データ保護のため中止しました。");
+  }
+  const sourceMember=await firestore.collection("families").doc(sourceFamilyId).collection("members").doc(user.uid).get({source:"server"});
+  if(!sourceMember.exists)throw new Error("このGoogleアカウントは旧共有先のメンバーではありません。旧共有先に参加しているアカウントでログインしてください。");
+  if(!confirm("旧共有先 q5K6UL のガチャデータを、現在の共有先 bNb1Wh に統合します。\n\n登録キャラクター・取得済み図鑑・チケット・ポイント・天井カウント・履歴が対象です。\n旧共有先のデータは削除されません。続けますか？"))return;
+  status.textContent="統合しています。データ量により時間がかかる場合があります…";
+  const result=await firebaseFunctions.httpsCallable("mergeFamilyGachaData")({sourceFamilyId,targetFamilyId});
+  const data=result.data||{};
+  status.textContent=data.alreadyCompleted?"この旧共有先はすでに統合済みです。":"統合完了：登録キャラクター追加 "+(data.catalogAdded||0)+"件／図鑑統合 "+(data.collectionMerged||0)+"件／履歴コピー "+(data.historyCopied||0)+"件／正解イベント "+(data.eventsCopied||0)+"件。";
+  await loadFamilyGachaCatalog();
+  if(typeof loadGachaState==="function")await loadGachaState();
+  if(typeof refreshGacha==="function")refreshGacha();
+ }catch(error){
+  console.error("Legacy family Gacha merge failed",error);
+  status.textContent="統合できませんでした："+(error.message||error);
+ }finally{
+  button.disabled=false;
+ }
+}
+
 async function loadFamilyGachaCatalog(){
  const host=document.getElementById("gachaCharacterAdminList"),status=document.getElementById("gachaCharacterAdminStatus");
  const setStatus=(message)=>{if(status)status.textContent=message};
