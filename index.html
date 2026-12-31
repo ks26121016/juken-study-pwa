@@ -1221,7 +1221,7 @@ async function copyFamilyImagesIntoFamily(user,sourceFamilyId,targetFamilyId,onP
  const questionData=new Map();
  for(const snap of [personalSnap,sourceSnap,targetSnap])snap.docs.forEach(d=>questionData.set(d.id,{...(questionData.get(d.id)||{}),...(d.data()||{})}));
  const imageQuestions=[...questionData.entries()].filter(([id,q])=>!!q.hasImage||Number(q.imageCount)>0);
- let copied=0,already=0,missing=0,failed=0,checked=0,processed=0;
+ let copied=0,already=0,missing=0,failed=0,checked=0,processed=0;const failureDetails=[];
  for(const [id,q] of imageQuestions){
   const count=Math.min(5,Math.max(Number(q.imageCount)||(q.hasImage?1:0),1));
   let highest=0;
@@ -1245,7 +1245,7 @@ async function copyFamilyImagesIntoFamily(user,sourceFamilyId,targetFamilyId,onP
     const blob=await response.blob();
     await withRecoveryTimeout(destination.put(blob,{contentType:blob.type||"image/webp"}),"現在の共有先への画像保存",20000);
     copied++;highest=n;checked++;
-   }catch(e){failed++;checked++;console.warn("Family-to-family image migration failed:",id,file,e)}
+   }catch(e){failed++;checked++;const detail=(e&&e.code?e.code+": ":"")+(e&&e.message?e.message:String(e));if(failureDetails.length<5)failureDetails.push(file+"："+detail);console.warn("Family-to-family image migration failed:",id,file,e)}
    if(onProgress)onProgress("画像を確認中："+checked+"枚／コピー "+copied+"枚／失敗 "+failed+"件（対象問題 "+imageQuestions.length+"件）");
   }
   if(highest){
@@ -1255,7 +1255,7 @@ async function copyFamilyImagesIntoFamily(user,sourceFamilyId,targetFamilyId,onP
   processed++;
   if(onProgress)onProgress("問題を確認中："+processed+"／"+imageQuestions.length+"件（画像 "+checked+"枚／コピー "+copied+"枚）");
  }
- return {copied,already,missing,failed,checked,sourceQuestionCount:sourceSnap.size,personalQuestionCount:personalSnap.size,targetQuestionCount:targetSnap.size,imageQuestionCount:imageQuestions.length};
+ return {copied,already,missing,failed,checked,sourceQuestionCount:sourceSnap.size,personalQuestionCount:personalSnap.size,targetQuestionCount:targetSnap.size,imageQuestionCount:imageQuestions.length,failureDetails};
 }
 async function recoverQuestionImagesFromOldFamily(){
  const user=firebaseAuth.currentUser,input=document.getElementById("oldQuestionImageFamilyId"),status=document.getElementById("questionImageRecoveryStatus"),button=document.getElementById("recoverQuestionImagesBtn");
@@ -1277,7 +1277,7 @@ async function recoverQuestionImagesFromOldFamily(){
    if(!memberSnap.exists)throw new Error("旧共有先にログイン中アカウントのメンバー記録がありません。旧共有先に参加していたGoogleアカウントか確認してください。");
   }
   const result=await copyFamilyImagesIntoFamily(user,fullSourceId,targetId,update);
-  update("復旧確認完了："+Math.round((Date.now()-started)/1000)+"秒／対象問題 "+result.imageQuestionCount+"件／画像確認 "+result.checked+"枚／コピー "+result.copied+"枚／既存 "+result.already+"枚／見つからず "+result.missing+"枚／失敗 "+result.failed+"件。旧画像は削除していません。");
+  update("復旧確認完了："+Math.round((Date.now()-started)/1000)+"秒／対象問題 "+result.imageQuestionCount+"件／画像確認 "+result.checked+"枚／コピー "+result.copied+"枚／既存 "+result.already+"枚／見つからず "+result.missing+"枚／失敗 "+result.failed+"件。"+(result.failureDetails&&result.failureDetails.length?" 主なエラー："+result.failureDetails.join("；"):"")+" 旧画像は削除していません。");
  }catch(e){
   console.error("Question image recovery failed:",e);
   update("復旧を中断しました："+(e.message||e)+" 再実行前にログイン状態・共有権限・通信を確認してください。");
