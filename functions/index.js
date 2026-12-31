@@ -744,11 +744,11 @@ exports.recoverFamilyQuestionImages = onCall(
     if (!sourceMember.exists || !targetMember.exists) {
       throw new HttpsError("permission-denied", "旧共有先と現在の共有先の両方に参加しているアカウントでログインしてください。");
     }
-    const allowedRoles = ["owner", "parent", "guardian"];
-    if (!allowedRoles.includes(String(sourceMember.data()?.role || "")) ||
-        !allowedRoles.includes(String(targetMember.data()?.role || ""))) {
-      throw new HttpsError("permission-denied", "画像の復旧には両方の共有先で保護者権限が必要です。");
-    }
+    // Membership in both families is the authorization boundary. In this app,
+    // invited parent accounts are stored with role "member", so requiring an
+    // owner/guardian role here would incorrectly reject valid family users.
+    // The callable only copies question images and never deletes source data.
+
 
     const bucket = getStorage().bucket();
     const sourcePrefix = "families/" + sourceFamilyId + "/questions/";
