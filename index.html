@@ -1264,8 +1264,10 @@ async function recoverQuestionImagesFromOldFamily(){
   if(!fullSourceId)throw new Error("この旧共有IDの参照先は未登録です。管理者に確認してください。");
   const memberRef=firestore.collection("families").doc(fullSourceId).collection("members").doc(user.uid);
   const memberSnap=await memberRef.get({source:"server"});
-  if(!memberSnap.exists||!memberSnap.data()||memberSnap.data().uid!==user.uid){
-   throw new Error("旧共有先の本人メンバー情報を確認できません。以前参加していたGoogleアカウントでログインしているか確認してください。");
+  // The document path is already members/{user.uid}; trust the authenticated UID-bound path.
+  // Older member documents may have a missing or stale duplicate uid field.
+  if(!memberSnap.exists){
+   throw new Error("旧共有先にこのGoogleアカウントのメンバー記録が見つかりません。");
   }
   const result=await copyFamilyImagesIntoFamily(user,fullSourceId,targetId);
   if(status)status.textContent="確認完了：コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
