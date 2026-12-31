@@ -1303,9 +1303,30 @@ async function createFamilySpace(){
  const btn=document.getElementById("createFamilyBtn");btn.disabled=true;
  try{const family=firestore.collection("families").doc();await family.set({ownerUid:user.uid,createdAt:firebase.firestore.FieldValue.serverTimestamp(),name:"家族の学習データ"});await family.collection("members").doc(user.uid).set({uid:user.uid,email:user.email||"",role:"owner",joinedAt:firebase.firestore.FieldValue.serverTimestamp()});await copyPersonalDataIntoFamily(user,family.id);localStorage.setItem("jukenStudy.familyId",family.id);await refreshFamilyPanel();setFamilyMessage("家族を作成しました。招待コードを発行して、もう一方の端末で参加してください。");}catch(e){console.error(e);setFamilyMessage("家族の作成に失敗しました ["+(e.code||"error")+"]："+e.message,true)}finally{btn.disabled=false}
 }
+async function copyFamilyInviteCode(code,button){
+ const value=String(code||"").trim();
+ if(!value)return;
+ const original=button?button.textContent:"";
+ try{
+  if(navigator.clipboard&&window.isSecureContext){
+   await navigator.clipboard.writeText(value);
+  }else{
+   const field=document.createElement("textarea");
+   field.value=value;field.setAttribute("readonly","");
+   field.style.position="fixed";field.style.opacity="0";field.style.fontSize="16px";
+   document.body.appendChild(field);field.focus();field.select();field.setSelectionRange(0,value.length);
+   const copied=document.execCommand("copy");document.body.removeChild(field);
+   if(!copied)throw new Error("コピーできませんでした。コードを長押ししてコピーしてください。");
+  }
+  if(button){button.textContent="コピーしました";setTimeout(()=>{button.textContent=original},1800);}
+  setFamilyMessage("招待コードをコピーしました。もう一方の端末に貼り付けてください。");
+ }catch(e){
+  setFamilyMessage("コピーできませんでした。招待コードを長押ししてコピーしてください。",true);
+ }
+}
 async function issueFamilyInvite(){
  const user=firebaseAuth.currentUser,fid=currentFamilyId();if(!user||!fid){setFamilyMessage("先に家族を作成してください。",true);return}const btn=document.getElementById("issueFamilyInviteBtn");btn.disabled=true;
- try{const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let code="";for(let i=0;i<8;i++)code+=chars[Math.floor(Math.random()*chars.length)];const ref=firestore.collection("familyInvites").doc(code);const snap=await ref.get({source:"server"});if(snap.exists)throw new Error("コードが重複しました。もう一度発行してください。");const expiresAt=firebase.firestore.Timestamp.fromMillis(Date.now()+7*24*60*60*1000);await ref.set({familyId:fid,createdBy:user.uid,createdAt:Date.now(),expiresAt,claimedBy:null});const out=document.getElementById("familyInviteOutput");out.classList.remove("hide");out.textContent="招待コード："+code+"（7日間有効・1回限り）";setFamilyMessage("このコードをもう一方の保護者に共有してください。");}catch(e){setFamilyMessage("招待コードを発行できません ["+(e.code||"error")+"]："+e.message,true)}finally{btn.disabled=false}
+ try{const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";let code="";for(let i=0;i<8;i++)code+=chars[Math.floor(Math.random()*chars.length)];const ref=firestore.collection("familyInvites").doc(code);const snap=await ref.get({source:"server"});if(snap.exists)throw new Error("コードが重複しました。もう一度発行してください。");const expiresAt=firebase.firestore.Timestamp.fromMillis(Date.now()+7*24*60*60*1000);await ref.set({familyId:fid,createdBy:user.uid,createdAt:Date.now(),expiresAt,claimedBy:null});const out=document.getElementById("familyInviteOutput");out.classList.remove("hide");out.innerHTML="";const codeText=document.createElement("span");codeText.textContent="招待コード："+code+"（7日間有効・1回限り）";const copyBtn=document.createElement("button");copyBtn.type="button";copyBtn.className="btn secondary small";copyBtn.textContent="コードをコピー";copyBtn.style.marginLeft="10px";copyBtn.addEventListener("click",()=>copyFamilyInviteCode(code,copyBtn));out.append(codeText,copyBtn);setFamilyMessage("このコードをもう一方の保護者に共有してください。");}catch(e){setFamilyMessage("招待コードを発行できません ["+(e.code||"error")+"]："+e.message,true)}finally{btn.disabled=false}
 }
 async function joinFamilySpace(){
  const user=firebaseAuth.currentUser,field=document.getElementById("familyInviteInput"),code=(field.value||"").trim().toUpperCase();
