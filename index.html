@@ -599,7 +599,7 @@
  <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
   <strong class="small">旧共有先から問題画像を復旧</strong>
   <p class="muted small" style="margin:5px 0">共有先を切り替える前のID（6桁）を入力します。旧データは削除しません。</p>
-  <div class="row" style="gap:8px;align-items:center"><input id="oldQuestionImageFamilyId" inputmode="text" maxlength="6" placeholder="旧共有ID 6桁" style="flex:1;min-width:0;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn secondary small" id="recoverQuestionImagesBtn" onclick="recoverQuestionImagesFromOldFamily()">画像を復旧</button></div>
+  <div class="row" style="gap:8px;align-items:center"><input id="oldQuestionImageFamilyId" inputmode="text" maxlength="6" value="q5K6UL" aria-label="旧共有ID" style="flex:1;min-width:0;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn secondary small" onclick="document.getElementById('oldQuestionImageFamilyId').select();try{document.execCommand('copy');document.getElementById('questionImageRecoveryStatus').textContent='旧共有IDをコピーしました。'}catch(e){document.getElementById('questionImageRecoveryStatus').textContent='入力欄を長押ししてコピーしてください。'}">IDをコピー</button><button type="button" class="btn secondary small" id="recoverQuestionImagesBtn" onclick="recoverQuestionImagesFromOldFamily()">画像を復旧</button></div>
   <div id="questionImageRecoveryStatus" class="muted small" role="status" aria-live="polite" style="margin-top:7px"></div>
  </div>
 </section>
