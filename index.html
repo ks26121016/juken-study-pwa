@@ -1257,9 +1257,12 @@ async function recoverQuestionImagesFromOldFamily(){
  if(button)button.disabled=true;
  if(status)status.textContent="旧共有先の参加状況と画像を確認しています…";
  try{
-  const member=await firestore.collection("families").doc(sourceId).collection("members").doc(user.uid).get({source:"server"});
-  if(!member.exists)throw new Error("このGoogleアカウントは旧共有先のメンバーとして確認できません。旧共有先に参加していたアカウントでログインしてください。");
-  const result=await copyFamilyImagesIntoFamily(user,sourceId,targetId);
+  const memberDocs=await firestore.collectionGroup("members").where(firebase.firestore.FieldPath.documentId(),"==",user.uid).get({source:"server"});
+  const matches=memberDocs.docs.filter(d=>d.ref.parent.parent&&d.ref.parent.parent.id.slice(-6).toUpperCase()===sourceId.toUpperCase());
+  if(!matches.length)throw new Error("旧共有IDに一致するメンバー情報が見つかりません。旧共有先に参加していたGoogleアカウントか、6桁のIDを確認してください。");
+  if(matches.length>1)throw new Error("同じ末尾6桁の共有先が複数見つかりました。管理者に確認してください。");
+  const fullSourceId=matches[0].ref.parent.parent.id;
+  const result=await copyFamilyImagesIntoFamily(user,fullSourceId,targetId);
   if(status)status.textContent="確認完了：コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
  }catch(e){
   console.error("Question image recovery failed:",e);
