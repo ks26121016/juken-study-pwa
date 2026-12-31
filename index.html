@@ -1198,10 +1198,8 @@ async function copyFamilyImagesIntoFamily(user,sourceFamilyId,targetFamilyId){
  }
  let copied=0,already=0,missing=0,failed=0;
  for(const [id,q] of questionData){
-  const count=Math.min(5,Math.max(Number(q.imageCount)||(q.hasImage?1:0),0));
-  if(!count)continue;
   let highest=0;
-  for(let n=1;n<=count;n++){
+  for(let n=1;n<=5;n++){
    const file=n===1?"image.webp":"image-"+n+".webp";
    const destination=firebaseStorage.ref().child("families/"+targetFamilyId+"/questions/"+id+"/"+file);
    try{
@@ -1214,7 +1212,6 @@ async function copyFamilyImagesIntoFamily(user,sourceFamilyId,targetFamilyId){
      if(!e||e.code!=="storage/object-not-found"){
       if(e&&e.code==="storage/unauthorized")throw e;
      }
-     sourceRef=personal.storage?null:sourceRef;
      try{url=await firebaseStorage.ref().child("users/"+user.uid+"/questions/"+id+"/"+file).getDownloadURL()}
      catch(personalError){
       if(personalError&&personalError.code==="storage/object-not-found"){missing++;continue}
