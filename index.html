@@ -1160,33 +1160,35 @@ async function copyPersonalImagesIntoFamily(user,familyId){
  const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
  const [personalSnap,familySnap]=await Promise.all([personal.collection("questions").get({source:"server"}),family.collection("questions").get({source:"server"})]);
  const questionsById=new Map();
- personalSnap.docs.forEach(d=>questionsById.set(d.id,d.data()||{}));
- familySnap.docs.forEach(d=>questionsById.set(d.id,{...(questionsById.get(d.id)||{}),...(d.data()||{})}));
- let copied=0,failed=0,checked=0,already=0,missing=0;
+ personalSnap.docs.forEach(d=>{const q=d.data()||{};questionsById.set(d.id,{...q,_personalHasImage:!!q.hasImage,_personalImageCount:Number(q.imageCount)||0})});
+ familySnap.docs.forEach(d=>{const q=d.data()||{},p=questionsById.get(d.id)||{};questionsById.set(d.id,{...p,...q,hasImage:!!(p.hasImage||q.hasImage),imageCount:Math.max(Number(p.imageCount)||0,Number(q.imageCount)||0,(p.hasImage||q.hasImage)?1:0)})});
+ let copied=0,failed=0,checked=0,already=0,missing=0,metadataUpdated=0;
  for(const [id,q] of questionsById){
   const count=Math.min(5,Math.max(Number(q.imageCount)||(q.hasImage?1:0),0));
   if(!count)continue;
+  let highest=0;
   for(let n=1;n<=count;n++){
    checked++;
    const file=n===1?"image.webp":"image-"+n+".webp";
    const targetRef=firebaseStorage.ref().child("families/"+familyId+"/questions/"+id+"/"+file);
    try{
-    try{await targetRef.getMetadata();already++;continue}catch(metaError){if(!metaError||metaError.code!=="storage/object-not-found")throw metaError}
+    try{await targetRef.getMetadata();already++;highest=n;continue}catch(metaError){if(!metaError||metaError.code!=="storage/object-not-found")throw metaError}
     const sourceRef=firebaseStorage.ref().child("users/"+user.uid+"/questions/"+id+"/"+file);
     let url="";
-    try{url=await sourceRef.getDownloadURL()}catch(sourceError){
-     if(sourceError&&sourceError.code==="storage/object-not-found"){missing++;continue}
-     throw sourceError;
-    }
+    try{url=await sourceRef.getDownloadURL()}catch(sourceError){if(sourceError&&sourceError.code==="storage/object-not-found"){missing++;continue}throw sourceError}
     const response=await fetch(url);
     if(!response.ok)throw new Error("画像ダウンロード失敗（HTTP "+response.status+"）");
     const blob=await response.blob();
     await targetRef.put(blob,{contentType:blob.type||"image/webp"});
-    copied++;
+    copied++;highest=n;
    }catch(e){failed++;console.warn("Family image migration failed:",id,file,e)}
   }
+  if(highest>0&&familySnap.docs.some(d=>d.id===id)){
+   try{await family.collection("questions").doc(id).set({hasImage:true,imageCount:Math.max(Number(q.imageCount)||0,highest)},{merge:true});metadataUpdated++}
+   catch(e){failed++;console.warn("Family image metadata repair failed:",id,e)}
+  }
  }
- return {copied,failed,checked,already,missing,questionCount:questionsById.size};
+ return {copied,failed,checked,already,missing,metadataUpdated,questionCount:questionsById.size};
 }
 async function copyFamilyImagesIntoFamily(user,sourceFamilyId,targetFamilyId){
  if(!sourceFamilyId||!targetFamilyId)return {copied:0,already:0,missing:0,failed:0,sourceQuestionCount:0,personalQuestionCount:0,targetQuestionCount:0,imageQuestionCount:0,sameFamily:false,invalidFamily:true};
@@ -1720,9 +1722,9 @@ function renderEditorImages(){
 async function previewQuestionImage(){const input=document.getElementById('fImage'),files=Array.from(input.files||[]);try{if(editorQuestionImages.length+files.length>5)throw Error('問題画像は最大5枚までです。');for(const f of files){const blob=await compressQuestionImage(f);editorQuestionImages.push({blob,url:URL.createObjectURL(blob),ownedUrl:true})}renderEditorImages()}catch(e){alert(e.message||'画像を読み込めませんでした。')}finally{input.value=''}}
 function removeQuestionImage(){clearEditorImageUrls();renderEditorImages()}
 async function getQuestionImagesFromCloud(id){const out=[],user=firebaseAuth.currentUser;if(!user)return out;let familyId=currentFamilyId();if(!familyId){try{const index=await firestore.collection('users').doc(user.uid).collection('meta').doc('familyMembership').get({source:'server'}),candidate=index.exists?String(index.data().familyId||''):'';if(candidate){const member=await firestore.collection('families').doc(candidate).collection('members').doc(user.uid).get({source:'server'});if(member.exists){familyId=candidate;localStorage.setItem('jukenStudy.familyId',familyId)}}}catch(e){console.warn('Image family membership recovery failed:',e)}}const prefixes=[familyId?'families/'+familyId:null,'users/'+user.uid].filter((v,i,a)=>v&&a.indexOf(v)===i);for(let n=1;n<=5;n++){const file=n===1?'image.webp':'image-'+n+'.webp';let found=null;for(const prefix of prefixes){const ref=firebaseStorage.ref().child(`${prefix}/questions/${id}/${file}`);try{found=await ref.getDownloadURL();break}catch(e){if(!e||e.code!=='storage/object-not-found')throw e}}if(found)out.push({url:found,cloud:true,index:n})}return out}
-async function loadEditorImage(id){clearEditorImageUrls();document.getElementById('fImage').value='';const p=document.getElementById('fImagePreview');p.innerHTML='<span class="muted small">画像を読み込んでいます…</span>';try{const local=[];for(let n=1;n<=5;n++){const key=n===1?id:String(id)+'::image::'+n,b=await getQuestionImage(key);if(b)local.push({blob:b,url:URL.createObjectURL(b),ownedUrl:true,index:n})}const q=questions.find(x=>String(x.id)===String(id));if(q&&(q.hasImage||Number(q.imageCount)>0||local.length)){const cloud=await getQuestionImagesFromCloud(id);cloud.forEach(x=>{if(!local.some(y=>y.index===x.index))local.push({url:x.url,cloud:true,index:x.index})})}local.sort((a,b)=>a.index-b.index);editorQuestionImages=local;renderEditorImages()}catch(e){p.textContent='画像を読み込めませんでした：'+(e.message||e)}}
+async function loadEditorImage(id){clearEditorImageUrls();document.getElementById('fImage').value='';const p=document.getElementById('fImagePreview');p.innerHTML='<span class="muted small">画像を読み込んでいます…</span>';try{const local=[];for(let n=1;n<=5;n++){const key=n===1?id:String(id)+'::image::'+n,b=await getQuestionImage(key);if(b)local.push({blob:b,url:URL.createObjectURL(b),ownedUrl:true,index:n})}const q=questions.find(x=>String(x.id)===String(id));if(firebaseAuth.currentUser){const cloud=await getQuestionImagesFromCloud(id);cloud.forEach(x=>{if(!local.some(y=>y.index===x.index))local.push({url:x.url,cloud:true,index:x.index})})}local.sort((a,b)=>a.index-b.index);editorQuestionImages=local;renderEditorImages()}catch(e){p.textContent='画像を読み込めませんでした：'+(e.message||e)}}
 async function putQuestionImages(id){for(let n=1;n<=5;n++){const key=n===1?id:String(id)+'::image::'+n,x=editorQuestionImages[n-1];if(x&&x.blob)await putQuestionImage(key,x.blob);else if(!x)await deleteQuestionImage(key)}}
-async function showQuizQuestionImage(q){const w=document.getElementById('quizQuestionImage');imageGridStyle(w,q.imageLayout||'row');if(quizImageUrl){URL.revokeObjectURL(quizImageUrl);quizImageUrl=null}w.innerHTML='';w.classList.add('hide');try{const items=[];for(let n=1;n<=5;n++){const key=n===1?q.id:String(q.id)+'::image::'+n,b=await getQuestionImage(key);if(b)items.push({blob:b,index:n})}if(q.hasImage||Number(q.imageCount)>0||items.length){const cloud=await getQuestionImagesFromCloud(q.id);cloud.forEach(x=>{if(!items.some(y=>y.index===x.index))items.push({url:x.url,index:x.index})})}items.sort((a,b)=>a.index-b.index);if(!quizItems[quizIndex]||quizItems[quizIndex].id!==q.id)return;items.forEach((x,i)=>{const im=document.createElement('img');im.alt='問題画像 '+(i+1);im.style.cssText='display:block;width:100%;max-width:100%;height:auto;max-height:min(55vh,420px);object-fit:contain;border-radius:12px;border:1px solid var(--line);min-width:0';if((q.imageLayout||'row')==='3'&&items.length===5&&i===3)im.style.gridColumn='2';im.src=x.blob?URL.createObjectURL(x.blob):x.url;w.append(im)});if(items.length)w.classList.remove('hide')}catch(e){console.warn("Question image load failed:",e)}}
+async function showQuizQuestionImage(q){const w=document.getElementById('quizQuestionImage');imageGridStyle(w,q.imageLayout||'row');if(quizImageUrl){URL.revokeObjectURL(quizImageUrl);quizImageUrl=null}w.innerHTML='';w.classList.add('hide');try{const items=[];for(let n=1;n<=5;n++){const key=n===1?q.id:String(q.id)+'::image::'+n,b=await getQuestionImage(key);if(b)items.push({blob:b,index:n})}if(firebaseAuth.currentUser){const cloud=await getQuestionImagesFromCloud(q.id);cloud.forEach(x=>{if(!items.some(y=>y.index===x.index))items.push({url:x.url,index:x.index})})}items.sort((a,b)=>a.index-b.index);if(!quizItems[quizIndex]||quizItems[quizIndex].id!==q.id)return;items.forEach((x,i)=>{const im=document.createElement('img');im.alt='問題画像 '+(i+1);im.style.cssText='display:block;width:100%;max-width:100%;height:auto;max-height:min(55vh,420px);object-fit:contain;border-radius:12px;border:1px solid var(--line);min-width:0';if((q.imageLayout||'row')==='3'&&items.length===5&&i===3)im.style.gridColumn='2';im.src=x.blob?URL.createObjectURL(x.blob):x.url;w.append(im)});if(items.length)w.classList.remove('hide')}catch(e){console.warn("Question image load failed:",e)}}
 function newQuestion(){clearEditorImageUrls();document.getElementById('editor').classList.remove('hide');document.getElementById('fImage').value='';renderEditorImages();pendingQuestionImage=null;removeExistingQuestionImage=false;document.getElementById('editorTitle').textContent='問題を追加';['editId','fGrade','fSession','fTopic','fQuestion','fAnswer','fExplanation','fOptions'].forEach(id=>document.getElementById(id).value='');document.getElementById('fSubject').value='理科';document.getElementById('fQuestionType').value='word';document.getElementById('fImageLayout').value='row';toggleOptionsField();focusQuestionEditor()}
 function closeEditor(){const el=document.getElementById('editor'),home=document.getElementById('editorHome');if(home&&el.parentElement!==home.parentElement)home.parentElement.insertBefore(el,home.nextSibling);el.classList.add('hide');el.classList.remove('editor-attention')}
 function focusQuestionEditor(){
