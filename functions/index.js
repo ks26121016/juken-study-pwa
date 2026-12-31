@@ -450,6 +450,145 @@ exports.resetGachaAll = onCall({ region: REGION }, async (request) => {
 });
 
 
+
+
+/**
+ * Merge a legacy family's Gacha data into the current family.
+ * Idempotent per source family: balances and owned counts are added only once.
+ * Source data is never modified or deleted.
+ */
+exports.mergeFamilyGachaData = onCall({ region: REGION, timeoutSeconds: 540, memory: "1GiB" }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
+  const uid = request.auth.uid;
+  const sourceFamilyId = String(request.data?.sourceFamilyId || "").trim();
+  const targetFamilyId = String(request.data?.targetFamilyId || "").trim();
+  if (!sourceFamilyId || !targetFamilyId || sourceFamilyId === targetFamilyId) {
+    throw new HttpsError("invalid-argument", "移行元・移行先の家族IDを確認してください。");
+  }
+  if (sourceFamilyId.length > 128 || targetFamilyId.length > 128) {
+    throw new HttpsError("invalid-argument", "家族IDが不正です。");
+  }
+
+  const sourceRoot = db.collection("families").doc(sourceFamilyId);
+  const targetRoot = db.collection("families").doc(targetFamilyId);
+  const [sourceMember, targetMember] = await Promise.all([
+    sourceRoot.collection("members").doc(uid).get(),
+    targetRoot.collection("members").doc(uid).get()
+  ]);
+  if (!sourceMember.exists || !targetMember.exists) {
+    throw new HttpsError("permission-denied", "移行元と移行先の両方に、このGoogleアカウントで参加している必要があります。");
+  }
+  const allowedRoles = ["owner", "parent", "guardian"];
+  if (!allowedRoles.includes(String(sourceMember.data()?.role || "")) ||
+      !allowedRoles.includes(String(targetMember.data()?.role || ""))) {
+    throw new HttpsError("permission-denied", "家族共有の保護者アカウントで実行してください。");
+  }
+
+  const migrationRef = targetRoot.collection("gacha").doc("migrations").collection("items").doc(sourceFamilyId);
+  const prior = await migrationRef.get();
+  if (prior.exists && prior.data()?.status === "completed") {
+    return { success: true, alreadyCompleted: true, sourceFamilyId, targetFamilyId, message: "この移行元はすでに統合済みです。" };
+  }
+
+  const sourceGacha = sourceRoot.collection("gacha");
+  const targetGacha = targetRoot.collection("gacha");
+  const results = { catalogAdded: 0, collectionMerged: 0, historyCopied: 0, eventsCopied: 0 };
+  const catalogSnap = await sourceGacha.doc("catalog").collection("cards").get();
+  for (const sourceDoc of catalogSnap.docs) {
+    const targetDoc = targetGacha.doc("catalog").collection("cards").doc(sourceDoc.id);
+    await db.runTransaction(async (tx) => {
+      const existing = await tx.get(targetDoc);
+      if (!existing.exists) {
+        tx.create(targetDoc, { ...sourceDoc.data(), migratedFromFamilyId: sourceFamilyId, migratedAt: FieldValue.serverTimestamp() });
+        results.catalogAdded++;
+      }
+    });
+  }
+
+  const collectionSnap = await sourceGacha.doc("collection").collection("cards").get();
+  for (const sourceDoc of collectionSnap.docs) {
+    const targetDoc = targetGacha.doc("collection").collection("cards").doc(sourceDoc.id);
+    const sourceData = sourceDoc.data() || {};
+    await db.runTransaction(async (tx) => {
+      const existing = await tx.get(targetDoc);
+      const current = existing.data() || {};
+      const sources = Array.isArray(current.migrationSources) ? current.migrationSources : [];
+      if (sources.includes(sourceFamilyId)) return;
+      const sourceCount = Math.max(0, Number(sourceData.count || 0));
+      tx.set(targetDoc, {
+        ...sourceData,
+        ...current,
+        cardId: current.cardId || sourceData.cardId || sourceDoc.id,
+        name: current.name || sourceData.name || "",
+        rarity: current.rarity || sourceData.rarity || "N",
+        count: Math.max(0, Number(current.count || 0)) + sourceCount,
+        firstObtainedAt: current.firstObtainedAt || sourceData.firstObtainedAt || null,
+        lastObtainedAt: current.lastObtainedAt || sourceData.lastObtainedAt || null,
+        migrationSources: [...sources, sourceFamilyId],
+        migratedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      results.collectionMerged++;
+    });
+  }
+
+  const historyGroups = ["history", "pointHistory", "ticketHistory", "pityHistory", "collectionHistory", "events"];
+  for (const group of historyGroups) {
+    const snap = await sourceGacha.doc(group).collection("items").get();
+    for (const sourceDoc of snap.docs) {
+      const targetDoc = targetGacha.doc(group).collection("items").doc(sourceDoc.id);
+      await db.runTransaction(async (tx) => {
+        const existing = await tx.get(targetDoc);
+        if (!existing.exists) {
+          tx.create(targetDoc, { ...sourceDoc.data(), migratedFromFamilyId: sourceFamilyId });
+          if (group === "events") results.eventsCopied++;
+          else results.historyCopied++;
+        }
+      });
+    }
+  }
+
+  const sourceStateSnap = await sourceGacha.doc("state").get();
+  if (sourceStateSnap.exists) {
+    const sourceState = sourceStateSnap.data() || {};
+    const targetStateRef = targetGacha.doc("state");
+    await db.runTransaction(async (tx) => {
+      const targetStateSnap = await tx.get(targetStateRef);
+      const targetState = targetStateSnap.data() || {};
+      const sources = Array.isArray(targetState.migrationSources) ? targetState.migrationSources : [];
+      if (sources.includes(sourceFamilyId)) return;
+      const sourceDay = String(sourceState.dailyDayKey || "");
+      const targetDay = String(targetState.dailyDayKey || "");
+      const useSourceDay = sourceDay && sourceDay > targetDay;
+      const sameDay = sourceDay && sourceDay === targetDay;
+      tx.set(targetStateRef, {
+        tickets: Math.max(0, Number(targetState.tickets || 0)) + Math.max(0, Number(sourceState.tickets || 0)),
+        collectionPoints: Math.max(0, Number(targetState.collectionPoints || 0)) + Math.max(0, Number(sourceState.collectionPoints || 0)),
+        uniqueCorrectCount: Math.max(0, Number(targetState.uniqueCorrectCount || 0)) + Math.max(0, Number(sourceState.uniqueCorrectCount || 0)),
+        pityCount: Math.max(0, Number(targetState.pityCount || 0), Number(sourceState.pityCount || 0)),
+        dailyDayKey: useSourceDay ? sourceDay : (targetDay || sourceDay),
+        dailyUniqueCorrectCount: useSourceDay ? Number(sourceState.dailyUniqueCorrectCount || 0) :
+          (sameDay ? Number(targetState.dailyUniqueCorrectCount || 0) + Number(sourceState.dailyUniqueCorrectCount || 0) : Number(targetState.dailyUniqueCorrectCount || 0)),
+        migrationSources: [...sources, sourceFamilyId],
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+    });
+  }
+
+  await migrationRef.set({
+    sourceFamilyId,
+    targetFamilyId,
+    status: "completed",
+    catalogAdded: results.catalogAdded,
+    collectionMerged: results.collectionMerged,
+    historyCopied: results.historyCopied,
+    eventsCopied: results.eventsCopied,
+    completedAt: FieldValue.serverTimestamp(),
+    completedBy: uid
+  }, { merge: true });
+  return { success: true, alreadyCompleted: false, sourceFamilyId, targetFamilyId, ...results };
+});
+
+
 /** Parent-managed family character catalog. Images are stored in Firebase Storage by the client. */
 exports.saveGachaCard = onCall({ region: REGION }, async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Googleログインが必要です。");
