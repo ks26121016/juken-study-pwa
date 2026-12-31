@@ -1182,6 +1182,58 @@ async function copyPersonalImagesIntoFamily(user,familyId){
  }
  return {copied,failed,checked,already,missing,questionCount:questionsById.size};
 }
+async function copyFamilyImagesIntoFamily(user,sourceFamilyId,targetFamilyId){
+ if(!sourceFamilyId||!targetFamilyId||sourceFamilyId===targetFamilyId)return {copied:0,already:0,missing:0,failed:0};
+ const personal=firestore.collection("users").doc(user.uid);
+ const source=firestore.collection("families").doc(sourceFamilyId);
+ const target=firestore.collection("families").doc(targetFamilyId);
+ const [sourceSnap,personalSnap,targetSnap]=await Promise.all([
+  source.collection("questions").get({source:"server"}),
+  personal.collection("questions").get({source:"server"}),
+  target.collection("questions").get({source:"server"})
+ ]);
+ const questionData=new Map();
+ for(const snap of [personalSnap,sourceSnap,targetSnap]){
+  snap.docs.forEach(d=>questionData.set(d.id,{...(questionData.get(d.id)||{}),...(d.data()||{})}));
+ }
+ let copied=0,already=0,missing=0,failed=0;
+ for(const [id,q] of questionData){
+  const count=Math.min(5,Math.max(Number(q.imageCount)||(q.hasImage?1:0),0));
+  if(!count)continue;
+  let highest=0;
+  for(let n=1;n<=count;n++){
+   const file=n===1?"image.webp":"image-"+n+".webp";
+   const destination=firebaseStorage.ref().child("families/"+targetFamilyId+"/questions/"+id+"/"+file);
+   try{
+    try{await destination.getMetadata();already++;highest=n;continue}
+    catch(e){if(!e||e.code!=="storage/object-not-found")throw e}
+    let sourceRef=firebaseStorage.ref().child("families/"+sourceFamilyId+"/questions/"+id+"/"+file);
+    let url="";
+    try{url=await sourceRef.getDownloadURL()}
+    catch(e){
+     if(!e||e.code!=="storage/object-not-found"){
+      if(e&&e.code==="storage/unauthorized")throw e;
+     }
+     sourceRef=personal.storage?null:sourceRef;
+     try{url=await firebaseStorage.ref().child("users/"+user.uid+"/questions/"+id+"/"+file).getDownloadURL()}
+     catch(personalError){
+      if(personalError&&personalError.code==="storage/object-not-found"){missing++;continue}
+      throw personalError;
+     }
+    }
+    const response=await fetch(url);
+    if(!response.ok)throw new Error("画像ダウンロード失敗（HTTP "+response.status+"）");
+    const blob=await response.blob();
+    await destination.put(blob,{contentType:blob.type||"image/webp"});
+    copied++;highest=n;
+   }catch(e){failed++;console.warn("Family-to-family image migration failed:",id,file,e)}
+  }
+  if(highest){
+   await target.collection("questions").doc(id).set({hasImage:true,imageCount:Math.max(Number(q.imageCount)||0,highest)},{merge:true});
+  }
+ }
+ return {copied,already,missing,failed};
+}
 async function copyPersonalDataIntoFamily(user,familyId){
  const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
  for(const col of ["questions","logs"]){const [source,target]=await Promise.all([personal.collection(col).get({source:"server"}),family.collection(col).get({source:"server"})]);const existing=new Set(target.docs.map(d=>d.id));const missing=source.docs.filter(d=>!existing.has(d.id));for(let i=0;i<missing.length;i+=400){const batch=firestore.batch();missing.slice(i,i+400).forEach(d=>batch.set(family.collection(col).doc(d.id),d.data(),{merge:false}));await batch.commit()}}
@@ -1216,7 +1268,10 @@ async function joinFamilySpace(){
    if(!memberSnap.exists)tx.set(memberRef,{uid:user.uid,email:user.email||"",role:"member",inviteCode:code,joinedAt:firebase.firestore.FieldValue.serverTimestamp()});
    tx.update(inviteRef,{claimedBy:user.uid,claimedAt:Date.now()});
   });
-  if(currentId!==familyId)await copyPersonalDataIntoFamily(user,familyId);
+  if(currentId!==familyId){
+   await copyPersonalDataIntoFamily(user,familyId);
+   if(currentId)await copyFamilyImagesIntoFamily(user,currentId,familyId);
+  }
   localStorage.setItem("jukenStudy.familyId",familyId);
   await firestore.collection("users").doc(user.uid).collection("meta").doc("familyMembership").set({familyId,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
   field.value="";
