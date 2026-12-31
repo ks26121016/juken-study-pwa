@@ -5,6 +5,8 @@ self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=
 self.addEventListener('fetch',event=>{
  if(event.request.method!=='GET')return;
  const url=new URL(event.request.url);
+ // Firebase Storage and other remote image/API requests must bypass the app-shell cache.
+ if(url.origin!==self.location.origin)return;
  const isAppShell=event.request.mode==='navigate'||url.pathname.endsWith('/index.html')||url.pathname.endsWith('/sw.js');
  if(isAppShell){
   event.respondWith(fetch(event.request,{cache:'no-store'}).then(response=>{
