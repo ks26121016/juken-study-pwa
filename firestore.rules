@@ -54,6 +54,11 @@ service cloud.firestore {
       }
     }
 
+    // Allow an authenticated user to query only their own family membership records.
+    match /{path=**}/members/{memberId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     match /familyInvites/{code} {
       allow read: if signedIn();
       allow create: if signedIn() &&
