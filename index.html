@@ -1263,26 +1263,26 @@ async function recoverQuestionImagesFromOldFamily(){
  if(!user){if(status)status.textContent="Googleログインしてください。";return}
  if(!/^[A-Z0-9]{6}$/.test(sourceId)){if(status)status.textContent="旧共有IDの6桁を入力してください。";return}
  if(!targetId){if(status)status.textContent="現在の家族共有先が確認できません。";return}
- if(!confirm("旧共有先 "+sourceId+" から、現在の共有先 "+targetId.slice(-6)+" へ問題画像を確認・復旧します。既存画像は上書きせず、元データも削除しません。続けますか？"))return;
+ if(!confirm("旧共有先 "+sourceId+" から、現在の共有先 "+targetId.slice(-6)+" へ問題画像をサーバー側で復旧します。既存画像は上書きせず、元データも削除しません。続けますか？"))return;
  if(button)button.disabled=true;
- const started=Date.now();
- const update=s=>{if(status)status.textContent=s};
- update("復旧処理を開始しました。旧共有先を確認しています…");
+ const started=Date.now(),update=s=>{if(status)status.textContent=s};
+ update("サーバー側の画像復旧を開始しています…");
  try{
   const knownOldFamilyIds={"Q5K6UL":"SEdc1OeRAe53aPq5K6UL"},fullSourceId=knownOldFamilyIds[sourceId];
   if(!fullSourceId)throw new Error("この旧共有IDの参照先は未登録です。管理者に確認してください。");
-  if(fullSourceId!==targetId){
-   const memberRef=firestore.collection("families").doc(fullSourceId).collection("members").doc(user.uid);
-   const memberSnap=await withRecoveryTimeout(memberRef.get({source:"server"}),"旧共有先の参加確認",15000);
-   if(!memberSnap.exists)throw new Error("旧共有先にログイン中アカウントのメンバー記録がありません。旧共有先に参加していたGoogleアカウントか確認してください。");
-  }
-  const result=await copyFamilyImagesIntoFamily(user,fullSourceId,targetId,update);
-  update("復旧確認完了："+Math.round((Date.now()-started)/1000)+"秒／対象問題 "+result.imageQuestionCount+"件／画像確認 "+result.checked+"枚／コピー "+result.copied+"枚／既存 "+result.already+"枚／見つからず "+result.missing+"枚／失敗 "+result.failed+"件。"+(result.failureDetails&&result.failureDetails.length?" 主なエラー："+result.failureDetails.join("；"):"")+" 旧画像は削除していません。");
+  if(fullSourceId===targetId)throw new Error("旧共有先と現在の共有先が同じIDです。共有先の切り替え状態を確認してください。");
+  update("Firebaseサーバーで旧共有先の画像を検索しています…");
+  const callable=firebaseFunctions.httpsCallable("recoverFamilyQuestionImages");
+  const response=await callable({sourceFamilyId:fullSourceId,targetFamilyId:targetId});
+  const result=response.data||{};
+  update("サーバー復旧完了："+Math.round((Date.now()-started)/1000)+"秒／旧画像 "+(result.sourceFileCount||0)+"枚／コピー "+(result.copied||0)+"枚／既存 "+(result.already||0)+"枚／失敗 "+(result.failed||0)+"件／対象問題 "+(result.questionsUpdated||0)+"件。"+(result.failures&&result.failures.length?" 主なエラー："+result.failures.join("；"):"")+" 元画像は削除していません。");
  }catch(e){
-  console.error("Question image recovery failed:",e);
-  update("復旧を中断しました："+(e.message||e)+" 再実行前にログイン状態・共有権限・通信を確認してください。");
+  console.error("Server-side question image recovery failed:",e);
+  const detail=(e&&e.code?e.code+"：":"")+(e&&e.message?e.message:String(e));
+  update("サーバー復旧エラー："+detail+"。旧画像は削除していません。");
  }finally{if(button)button.disabled=false}
 }
+
 async function copyPersonalDataIntoFamily(user,familyId){
  const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
  for(const col of ["questions","logs"]){const [source,target]=await Promise.all([personal.collection(col).get({source:"server"}),family.collection(col).get({source:"server"})]);const existing=new Set(target.docs.map(d=>d.id));const missing=source.docs.filter(d=>!existing.has(d.id));for(let i=0;i<missing.length;i+=400){const batch=firestore.batch();missing.slice(i,i+400).forEach(d=>batch.set(family.collection(col).doc(d.id),d.data(),{merge:false}));await batch.commit()}}
