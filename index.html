@@ -1270,8 +1270,13 @@ async function recoverQuestionImagesFromOldFamily(){
   if(!memberSnap.exists){
    throw new Error("旧共有先にログイン中アカウントのメンバー記録がありません。ログインメール："+(user.email||"不明")+"／現在のUID："+user.uid+"。旧共有先のメンバーUIDと照合してください。");
   }
+  if(fullSourceId===targetId){
+   const personalResult=await copyPersonalImagesIntoFamily(user,targetId);
+   if(status)status.textContent="個人領域からの復旧確認完了：対象画像 "+personalResult.checked+"枚／コピー "+personalResult.copied+"枚／既存 "+personalResult.already+"枚／見つからず "+personalResult.missing+"枚／失敗 "+personalResult.failed+"枚。確認した問題 "+personalResult.questionCount+"件。個人領域の元画像は削除していません。";
+   return;
+  }
   const result=await copyFamilyImagesIntoFamily(user,fullSourceId,targetId);
-  if(status)status.textContent=result.sameFamily?"確認停止：旧共有先と現在の共有先が同じIDです。旧共有先="+fullSourceId+"／現在の共有先="+targetId+"。コピーは実行していません。": "確認完了：旧共有先 "+fullSourceId+" の問題 "+result.sourceQuestionCount+"件（画像情報あり "+result.imageQuestionCount+"件）／個人領域 "+result.personalQuestionCount+"件／現在の共有先 "+result.targetQuestionCount+"件（"+targetId+"）。コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
+  if(status)status.textContent="確認完了：旧共有先 "+fullSourceId+" の問題 "+result.sourceQuestionCount+"件（画像情報あり "+result.imageQuestionCount+"件）／個人領域 "+result.personalQuestionCount+"件／現在の共有先 "+result.targetQuestionCount+"件（"+targetId+"）。コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
  }catch(e){
   console.error("Question image recovery failed:",e);
   if(status)status.textContent="復旧できませんでした："+(e.message||e);
