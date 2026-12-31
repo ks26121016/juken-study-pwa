@@ -1235,7 +1235,7 @@ async function copyFamilyImagesIntoFamily(user,sourceFamilyId,targetFamilyId){
    await target.collection("questions").doc(id).set({hasImage:true,imageCount:Math.max(Number(q.imageCount)||0,highest)},{merge:true});
   }
  }
- return {copied,already,missing,failed};
+ return {copied,already,missing,failed,sourceQuestionCount:sourceSnap.size,personalQuestionCount:personalSnap.size,targetQuestionCount:targetSnap.size,imageQuestionCount:sourceSnap.docs.filter(d=>{const q=d.data()||{};return !!q.hasImage||Number(q.imageCount)>0}).length};
 }
 async function copyPersonalDataIntoFamily(user,familyId){
  const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
@@ -1270,7 +1270,7 @@ async function recoverQuestionImagesFromOldFamily(){
    throw new Error("旧共有先にログイン中アカウントのメンバー記録がありません。ログインメール："+(user.email||"不明")+"／現在のUID："+user.uid+"。旧共有先のメンバーUIDと照合してください。");
   }
   const result=await copyFamilyImagesIntoFamily(user,fullSourceId,targetId);
-  if(status)status.textContent="確認完了：コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
+  if(status)status.textContent="確認完了：旧共有先の問題 "+result.sourceQuestionCount+"件（画像情報あり "+result.imageQuestionCount+"件）／個人領域 "+result.personalQuestionCount+"件／現在の共有先 "+result.targetQuestionCount+"件。コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
  }catch(e){
   console.error("Question image recovery failed:",e);
   if(status)status.textContent="復旧できませんでした："+(e.message||e);
