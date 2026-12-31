@@ -1154,11 +1154,13 @@ async function refreshFamilyPanel(){
    // can take a long time on mobile and must not block family sharing controls.
    if(state)state.textContent="共有中";if(invite)invite.disabled=false;if(create)create.disabled=true;
    setFamilyMessage("家族共有を確認しました。画像の確認・移行をバックグラウンドで実行します。招待コードは発行できます。");
-   copyPersonalImagesIntoFamily(user,fid).then(imageMigration=>{
-    setFamilyMessage("画像確認："+imageMigration.checked+"枚／移行："+imageMigration.copied+"枚／既存："+imageMigration.already+"枚／個人領域に見つからない："+imageMigration.missing+"枚／失敗："+imageMigration.failed+"件（問題 "+imageMigration.questionCount+"件）",imageMigration.failed>0);
+   const imageSync=firebaseFunctions.httpsCallable("recoverFamilyQuestionImages");
+   imageSync({sourceFamilyId:fid,targetFamilyId:fid}).then(response=>{
+    const result=response.data||{};
+    setFamilyMessage("画像のサーバー同期確認："+(result.oldFamilyFileCount||0)+"枚（共有）／"+(result.personalFileCount||0)+"枚（個人）／コピー "+(result.copied||0)+"枚／既存 "+(result.already||0)+"枚／失敗 "+(result.failed||0)+"件",Number(result.failed||0)>0);
    }).catch(e=>{
-    console.warn("Background family image migration failed:",e);
-    setFamilyMessage("家族共有は利用できます。画像の自動移行は失敗しました："+(e.message||e),true);
+    console.warn("Server-side family image sync failed:",e);
+    setFamilyMessage("家族共有は利用できます。画像の自動確認に失敗しました："+(e.message||e),true);
    });
   }catch(e){
    if(e&&e.code==="permission-denied"){localStorage.removeItem("jukenStudy.familyId");if(state)state.textContent="未設定";if(invite)invite.disabled=true;if(create)create.disabled=false;setFamilyMessage("このGoogleアカウントの家族参加状態を確認できません。管理者端末で共有状態を確認してください。",true);return}
@@ -1353,8 +1355,11 @@ async function joinFamilySpace(){
    (async()=>{
     try{
      await copyPersonalDataIntoFamily(user,familyId);
-     if(currentId)await copyFamilyImagesIntoFamily(user,currentId,familyId);
-     setFamilyMessage("同期先 "+familyId.slice(-6)+" への切替完了。問題・画像データの確認も完了しました。旧データは削除していません。");
+     const imageSync=firebaseFunctions.httpsCallable("recoverFamilyQuestionImages");
+     const imageResult=await imageSync({sourceFamilyId:currentId||familyId,targetFamilyId:familyId});
+     const imageData=imageResult.data||{};
+     if(Number(imageData.failed||0)>0)throw new Error("画像コピー失敗："+imageData.failed+"件");
+     setFamilyMessage("同期先 "+familyId.slice(-6)+" への切替完了。画像はサーバー側で確認済み（コピー "+(imageData.copied||0)+"枚／既存 "+(imageData.already||0)+"枚）。旧データは削除していません。");
     }catch(copyError){
      console.error("Family switch background copy failed:",copyError);
      setFamilyMessage("同期先は "+familyId.slice(-6)+" に切替済みです。問題・画像の追加コピーのみ失敗しました："+(copyError.message||copyError)+"。同期先は変更されていません。",true);
