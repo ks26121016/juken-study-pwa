@@ -1189,7 +1189,8 @@ async function copyPersonalImagesIntoFamily(user,familyId){
  return {copied,failed,checked,already,missing,questionCount:questionsById.size};
 }
 async function copyFamilyImagesIntoFamily(user,sourceFamilyId,targetFamilyId){
- if(!sourceFamilyId||!targetFamilyId||sourceFamilyId===targetFamilyId)return {copied:0,already:0,missing:0,failed:0};
+ if(!sourceFamilyId||!targetFamilyId)return {copied:0,already:0,missing:0,failed:0,sourceQuestionCount:0,personalQuestionCount:0,targetQuestionCount:0,imageQuestionCount:0,sameFamily:false,invalidFamily:true};
+ if(sourceFamilyId===targetFamilyId)return {copied:0,already:0,missing:0,failed:0,sourceQuestionCount:0,personalQuestionCount:0,targetQuestionCount:0,imageQuestionCount:0,sameFamily:true,sourceFamilyId,targetFamilyId};
  const personal=firestore.collection("users").doc(user.uid);
  const source=firestore.collection("families").doc(sourceFamilyId);
  const target=firestore.collection("families").doc(targetFamilyId);
@@ -1270,7 +1271,7 @@ async function recoverQuestionImagesFromOldFamily(){
    throw new Error("旧共有先にログイン中アカウントのメンバー記録がありません。ログインメール："+(user.email||"不明")+"／現在のUID："+user.uid+"。旧共有先のメンバーUIDと照合してください。");
   }
   const result=await copyFamilyImagesIntoFamily(user,fullSourceId,targetId);
-  if(status)status.textContent="確認完了：旧共有先の問題 "+result.sourceQuestionCount+"件（画像情報あり "+result.imageQuestionCount+"件）／個人領域 "+result.personalQuestionCount+"件／現在の共有先 "+result.targetQuestionCount+"件。コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
+  if(status)status.textContent=result.sameFamily?"確認停止：旧共有先と現在の共有先が同じIDです。旧共有先="+fullSourceId+"／現在の共有先="+targetId+"。コピーは実行していません。": "確認完了：旧共有先 "+fullSourceId+" の問題 "+result.sourceQuestionCount+"件（画像情報あり "+result.imageQuestionCount+"件）／個人領域 "+result.personalQuestionCount+"件／現在の共有先 "+result.targetQuestionCount+"件（"+targetId+"）。コピー "+result.copied+"件／既存 "+result.already+"件／見つからず "+result.missing+"件／失敗 "+result.failed+"件。旧画像は削除していません。";
  }catch(e){
   console.error("Question image recovery failed:",e);
   if(status)status.textContent="復旧できませんでした："+(e.message||e);
