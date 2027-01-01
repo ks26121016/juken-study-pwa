@@ -1,0 +1,47 @@
+name: Deploy AI question generation function
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "本番FirebaseへAI問題生成Functionをデプロイする場合のみ yes"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: firebase-ai-question-generation
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: inputs.confirm_deploy == 'yes'
+    runs-on: ubuntu-latest
+    environment:
+      name: firebase-production
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies and check syntax
+        working-directory: functions
+        run: |
+          npm install --ignore-scripts
+          npm run lint
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+      - name: Deploy AI question generation only
+        run: npx --yes firebase-tools@latest deploy --only functions:generateQuestionsFromImages --project juken-study-pwa --config firebase.json --force
