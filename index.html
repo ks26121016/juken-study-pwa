@@ -2316,7 +2316,8 @@ async function generateAiQuestionsFromImages(){
    subject:document.getElementById("aiImportSubject").value,
    session:document.getElementById("aiImportSession").value.trim(),
    topic:document.getElementById("aiImportTopic").value.trim(),
-   count
+   count,
+   familyId:currentFamilyId()||""
   });
   const data=response.data||{};
   if(!Array.isArray(data.questions)||!data.questions.length)throw new Error("AIから問題を受け取れませんでした。画像を確認して再度お試しください。");
