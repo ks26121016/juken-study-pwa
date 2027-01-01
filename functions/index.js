@@ -831,7 +831,7 @@ exports.backupQuestionImagesDaily = onSchedule(
       for (const sourceFile of files) {
         const name = sourceFile.name;
         if (name.startsWith("backups/")) continue;
-        if (!/^(families|users)\\/[^/]+\\/questions\\/[^/]+\\/image(?:-[2-5])?\\.webp$/i.test(name)) continue;
+        if (!/^(families|users)\/[^/]+\/questions\/[^/]+\/image(?:-[2-5])?\.webp$/i.test(name)) continue;
         scanned++;
         const destination = bucket.file(backupRoot + name);
         try {
@@ -856,7 +856,7 @@ exports.backupQuestionImagesDaily = onSchedule(
     const [backupFiles] = await bucket.getFiles({ prefix: "backups/question-images/" });
     let deletedOldBackups = 0;
     for (const file of backupFiles) {
-      const match = file.name.match(/^backups\\/question-images\\/(\\d{4}-\\d{2}-\\d{2})\\//);
+      const match = file.name.match(/^backups\/question-images\/(\d{4}-\d{2}-\d{2})\//);
       if (match && match[1] < cutoffKey) {
         try { await file.delete(); deletedOldBackups++; }
         catch (error) {
