@@ -1116,12 +1116,15 @@ exports.generateQuestionsFromImages = onCall(
       };
     });
 
+    const inputTokens = Number(responseBody.usage?.input_tokens || 0);
+    const outputTokens = Number(responseBody.usage?.output_tokens || 0);
     return {
       questions: sanitized,
       model: "gpt-6.1-terra",
       usage: {
-        inputTokens: Number(responseBody.usage?.input_tokens || 0),
-        outputTokens: Number(responseBody.usage?.output_tokens || 0)
+        inputTokens,
+        outputTokens,
+        estimatedCostUsd: (inputTokens * 1 + outputTokens * 5) / 1000000
       }
     };
   }
