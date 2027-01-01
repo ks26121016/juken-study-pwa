@@ -1118,13 +1118,38 @@ exports.generateQuestionsFromImages = onCall(
 
     const inputTokens = Number(responseBody.usage?.input_tokens || 0);
     const outputTokens = Number(responseBody.usage?.output_tokens || 0);
+    const estimatedCostUsd = (inputTokens * 1 + outputTokens * 5) / 1000000;
+    const monthKey = japanDayKey().slice(0, 7);
+    const usageRef = familyId
+      ? db.collection("families").doc(familyId).collection("aiUsage").doc(monthKey)
+      : db.collection("users").doc(uid).collection("aiUsage").doc(monthKey);
+    const monthlyUsage = await db.runTransaction(async (transaction) => {
+      const usageSnap = await transaction.get(usageRef);
+      const previous = usageSnap.data() || {};
+      const next = {
+        month: monthKey,
+        requests: Number(previous.requests || 0) + 1,
+        inputTokens: Number(previous.inputTokens || 0) + inputTokens,
+        outputTokens: Number(previous.outputTokens || 0) + outputTokens,
+        estimatedCostUsd: Number(previous.estimatedCostUsd || 0) + estimatedCostUsd,
+        updatedAt: FieldValue.serverTimestamp()
+      };
+      transaction.set(usageRef, next, { merge: true });
+      return {
+        requests: next.requests,
+        estimatedCostUsd: next.estimatedCostUsd
+      };
+    });
     return {
       questions: sanitized,
       model: "gpt-6.1-terra",
       usage: {
         inputTokens,
         outputTokens,
-        estimatedCostUsd: (inputTokens * 1 + outputTokens * 5) / 1000000
+        estimatedCostUsd,
+        month: monthKey,
+        monthlyRequests: monthlyUsage.requests,
+        monthlyEstimatedCostUsd: monthlyUsage.estimatedCostUsd
       }
     };
   }
