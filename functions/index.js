@@ -816,6 +816,7 @@ exports.recoverFamilyQuestionImages = onCall(
  * Keeps 30 days of dated snapshots in the same Storage bucket.
  * Source files are never changed. Same-day retries are idempotent.
  */
+// Force a fresh deployment so Firebase reconciles the Cloud Scheduler trigger.
 exports.backupQuestionImagesDaily = onSchedule(
   { schedule: "30 3 * * *", timeZone: "Asia/Tokyo", region: REGION, timeoutSeconds: 540, memory: "1GiB" },
   async () => {
