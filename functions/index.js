@@ -1,4 +1,5 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
@@ -806,5 +807,76 @@ exports.recoverFamilyQuestionImages = onCall(
       questionsUpdated: highestByQuestion.size,
       failures
     };
+  }
+);
+
+
+/**
+ * Daily server-side backup of question images.
+ * Keeps 30 days of dated snapshots in the same Storage bucket.
+ * Source files are never changed. Same-day retries are idempotent.
+ */
+exports.backupQuestionImagesDaily = onSchedule(
+  { schedule: "30 3 * * *", timeZone: "Asia/Tokyo", region: REGION, timeoutSeconds: 540, memory: "1GiB" },
+  async () => {
+    const bucket = getStorage().bucket();
+    const dayKey = japanDayKey();
+    const backupRoot = "backups/question-images/" + dayKey + "/";
+    const sourcePrefixes = ["families/", "users/"];
+    let scanned = 0, backedUp = 0, alreadyBackedUp = 0, failed = 0;
+    const failures = [];
+
+    for (const sourcePrefix of sourcePrefixes) {
+      const [files] = await bucket.getFiles({ prefix: sourcePrefix });
+      for (const sourceFile of files) {
+        const name = sourceFile.name;
+        if (name.startsWith("backups/")) continue;
+        if (!/^(families|users)\\/[^/]+\\/questions\\/[^/]+\\/image(?:-[2-5])?\\.webp$/i.test(name)) continue;
+        scanned++;
+        const destination = bucket.file(backupRoot + name);
+        try {
+          const [exists] = await destination.exists();
+          if (exists) {
+            alreadyBackedUp++;
+            continue;
+          }
+          await sourceFile.copy(destination);
+          backedUp++;
+        } catch (error) {
+          failed++;
+          if (failures.length < 5) failures.push((error.code ? String(error.code) + ": " : "") + (error.message || String(error)));
+        }
+      }
+    }
+
+    // Keep a rolling 30-day window. Only backup objects are eligible for cleanup.
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 30);
+    const cutoffKey = japanDayKey(cutoff);
+    const [backupFiles] = await bucket.getFiles({ prefix: "backups/question-images/" });
+    let deletedOldBackups = 0;
+    for (const file of backupFiles) {
+      const match = file.name.match(/^backups\\/question-images\\/(\\d{4}-\\d{2}-\\d{2})\\//);
+      if (match && match[1] < cutoffKey) {
+        try { await file.delete(); deletedOldBackups++; }
+        catch (error) {
+          failed++;
+          if (failures.length < 5) failures.push((error.code ? String(error.code) + ": " : "") + (error.message || String(error)));
+        }
+      }
+    }
+
+    await db.collection("systemBackups").doc("questionImages").set({
+      lastRunAt: FieldValue.serverTimestamp(),
+      backupDate: dayKey,
+      scanned,
+      backedUp,
+      alreadyBackedUp,
+      failed,
+      deletedOldBackups,
+      retentionDays: 30,
+      failures
+    }, { merge: true });
+    console.log("Daily question image backup", { dayKey, scanned, backedUp, alreadyBackedUp, failed, deletedOldBackups });
   }
 );
