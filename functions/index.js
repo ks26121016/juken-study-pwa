@@ -1031,6 +1031,7 @@ exports.generateQuestionsFromImages = onCall(
         },
         body: JSON.stringify({
           model: "gpt-6.1-terra",
+          store: false,
           reasoning: { effort: "low" },
           max_output_tokens: Math.min(30000, 1200 + count * 550),
           input: [{ role: "user", content }],
