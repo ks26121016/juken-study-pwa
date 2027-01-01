@@ -4,6 +4,9 @@ const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
 const { createHash } = require("node:crypto");
+const { defineSecret } = require("firebase-functions/params");
+
+const OPENAI_API_KEY = defineSecret("OPENAI_API_KEY");
 
 initializeApp();
 const db = getFirestore();
@@ -901,5 +904,224 @@ exports.backupQuestionImagesDaily = onSchedule(
       questionImagesScanned, questionImagesBackedUp, questionImagesAlreadyBackedUp,
       gachaImagesScanned, gachaImagesBackedUp, gachaImagesAlreadyBackedUp
     });
+  }
+);
+
+
+/**
+ * Generate study questions from user-supplied textbook photos.
+ * The OpenAI credential is held in Firebase Secret Manager and never sent to clients.
+ */
+exports.generateQuestionsFromImages = onCall(
+  { region: REGION, timeoutSeconds: 180, memory: "1GiB", secrets: [OPENAI_API_KEY] },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "AI生成にはGoogleログインが必要です。");
+
+    const uid = request.auth.uid;
+    const grade = String(request.data?.grade || "");
+    const subject = String(request.data?.subject || "");
+    const session = String(request.data?.session || "").trim().slice(0, 40);
+    const topic = String(request.data?.topic || "").trim().slice(0, 100);
+    const count = Number(request.data?.count);
+    const images = Array.isArray(request.data?.images) ? request.data.images : [];
+
+    if (!["小4", "小5", "小6"].includes(grade)) {
+      throw new HttpsError("invalid-argument", "学年を選択してください。");
+    }
+    if (!["理科", "社会", "国語", "算数", "その他"].includes(subject)) {
+      throw new HttpsError("invalid-argument", "科目を選択してください。");
+    }
+    if (!session) throw new HttpsError("invalid-argument", "回・区分を入力してください。");
+    if (!Number.isInteger(count) || count < 1 || count > 50) {
+      throw new HttpsError("invalid-argument", "生成数は1〜50問で指定してください。");
+    }
+    if (images.length < 1 || images.length > 8) {
+      throw new HttpsError("invalid-argument", "教材画像は1〜8枚で指定してください。");
+    }
+
+    const familyId = String(request.data?.familyId || "").trim();
+    if (familyId) {
+      const member = await db.collection("families").doc(familyId)
+        .collection("members").doc(uid).get();
+      if (!member.exists) {
+        throw new HttpsError("permission-denied", "この家族共有への参加が確認できません。");
+      }
+    }
+
+    let totalPayloadChars = 0;
+    const validatedImages = images.map((image, index) => {
+      const dataUrl = String(image?.dataUrl || "");
+      const name = String(image?.name || ("教材画像" + (index + 1))).slice(0, 100);
+      if (!/^data:image\/(?:webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) {
+        throw new HttpsError("invalid-argument", "教材画像" + (index + 1) + "の形式が不正です。");
+      }
+      if (dataUrl.length > 1100000) {
+        throw new HttpsError("invalid-argument", "教材画像" + (index + 1) + "が大きすぎます。画像を圧縮して再度お試しください。");
+      }
+      totalPayloadChars += dataUrl.length;
+      return { dataUrl, name };
+    });
+    if (totalPayloadChars > 8500000) {
+      throw new HttpsError("invalid-argument", "画像データの合計が大きすぎます。画像の枚数を減らしてください。");
+    }
+
+    const apiKey = OPENAI_API_KEY.value();
+    if (!apiKey) {
+      throw new HttpsError("failed-precondition", "OpenAI APIキーがFirebaseに設定されていません。管理者による初期設定が必要です。");
+    }
+
+    const schema = {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        questions: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              topic: { type: "string" },
+              question_type: { type: "string", enum: ["word", "choice", "multi_choice"] },
+              question: { type: "string" },
+              options: { type: "array", items: { type: "string" } },
+              answer: { type: "string" },
+              explanation: { type: "string" },
+              source_image_indexes: { type: "array", items: { type: "integer" } }
+            },
+            required: ["topic", "question_type", "question", "options", "answer", "explanation", "source_image_indexes"]
+          }
+        }
+      },
+      required: ["questions"]
+    };
+
+    const content = [{
+      type: "input_text",
+      text:
+        "あなたは日本の中学受験に精通した教材編集者です。添付された" + images.length +
+        "枚の教材写真だけを根拠に、" + grade + "向けの" + subject + "の問題を正確に" + count + "問作成してください。\n" +
+        "回・区分：" + session + "\n" +
+        "単元指定：" + (topic || "画像の内容から適切に分類") + "\n\n" +
+        "作成ルール：\n" +
+        "1. 写真内の文章・図・表・グラフを注意深く読み、教材に書かれている事実から出題する。\n" +
+        "2. 読み取れない文字・数値・図の関係を推測で補わない。根拠が不足する内容は問題にしない。\n" +
+        "3. 指定された学年に適した難易度で、同じ知識を問う問題の重複を避け、幅広い重要事項を問う。\n" +
+        "4. 問題文は自分の言葉で作成し、教材本文を長くそのまま転載しない。\n" +
+        "5. question_typeは記述ならword、単一選択ならchoice、複数選択ならmulti_choiceとする。\n" +
+        "6. choiceのoptionsは2〜5個。answerは選択肢と完全一致させる。multi_choiceのanswerは正解を|で連結する。\n" +
+        "7. wordではoptionsを空配列にする。answerは採点可能な簡潔な正解にする。\n" +
+        "8. explanationには、なぜその答えになるかを小学生にも分かるように説明する。\n" +
+        "9. source_image_indexesには、その問題を解くために参照する画像番号を1から始まる整数で指定する。複数画像を使う場合は複数指定し、画像が不要なら空配列にする。\n" +
+        "10. 指定数ちょうど" + count + "問を出力する。前置きや後書きは出力しない。\n\n" +
+        "画像番号とファイル名：\n" +
+        validatedImages.map((image, index) => (index + 1) + ": " + image.name).join("\n")
+    }];
+    validatedImages.forEach((image, index) => {
+      content.push({ type: "input_text", text: "これは教材画像" + (index + 1) + "です。" });
+      content.push({ type: "input_image", image_url: image.dataUrl, detail: "high" });
+    });
+
+    let apiResponse;
+    try {
+      apiResponse = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + apiKey,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: "gpt-6.1-terra",
+          reasoning: { effort: "low" },
+          max_output_tokens: Math.min(30000, 1200 + count * 550),
+          input: [{ role: "user", content }],
+          text: {
+            format: {
+              type: "json_schema",
+              name: "juken_study_questions",
+              strict: true,
+              schema
+            }
+          }
+        })
+      });
+    } catch (error) {
+      console.error("OpenAI API connection failed:", error);
+      throw new HttpsError("unavailable", "AIサービスに接続できませんでした。時間をおいて再度お試しください。");
+    }
+
+    const responseBody = await apiResponse.json().catch(() => ({}));
+    if (!apiResponse.ok) {
+      const apiMessage = String(responseBody?.error?.message || "");
+      console.error("OpenAI Responses API error:", apiResponse.status, apiMessage.slice(0, 500));
+      if (apiResponse.status === 401) {
+        throw new HttpsError("failed-precondition", "OpenAI APIキーが無効です。APIキー設定を確認してください。");
+      }
+      if (apiResponse.status === 429) {
+        throw new HttpsError("resource-exhausted", "AI APIの利用上限または利用枠に達しました。OpenAIの利用状況を確認してください。");
+      }
+      throw new HttpsError("unavailable", "AI問題生成に失敗しました（APIエラー " + apiResponse.status + "）。時間をおいて再度お試しください。");
+    }
+
+    const outputText = (responseBody.output || [])
+      .filter((item) => item.type === "message")
+      .flatMap((item) => item.content || [])
+      .filter((part) => part.type === "output_text")
+      .map((part) => part.text || "")
+      .join("\n");
+    if (!outputText) {
+      console.error("OpenAI response did not contain output text:", responseBody.status);
+      throw new HttpsError("unavailable", "AIから問題データを受け取れませんでした。画像を分けて再度お試しください。");
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(outputText);
+    } catch (error) {
+      console.error("OpenAI structured output JSON parse failed:", error);
+      throw new HttpsError("data-loss", "AIの問題データを読み取れませんでした。もう一度生成してください。");
+    }
+
+    const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
+    if (questions.length !== count) {
+      throw new HttpsError("data-loss", "AIが" + count + "問を生成できませんでした（生成数：" + questions.length + "問）。問題数を減らして再度お試しください。");
+    }
+    const sanitized = questions.map((question, index) => {
+      const type = ["word", "choice", "multi_choice"].includes(question.question_type)
+        ? question.question_type : "word";
+      const options = Array.isArray(question.options)
+        ? question.options.map((value) => String(value).trim()).filter(Boolean).slice(0, 8)
+        : [];
+      const answer = String(question.answer || "").trim();
+      const text = String(question.question || "").trim();
+      const explanation = String(question.explanation || "").trim();
+      if (!text || !answer) {
+        throw new HttpsError("data-loss", "生成された" + (index + 1) + "問目の問題文または正解が空欄です。");
+      }
+      if (type !== "word" && options.length < 2) {
+        throw new HttpsError("data-loss", "生成された" + (index + 1) + "問目の選択肢が不足しています。");
+      }
+      const sourceIndexes = Array.isArray(question.source_image_indexes)
+        ? [...new Set(question.source_image_indexes.map(Number).filter((value) =>
+            Number.isInteger(value) && value >= 1 && value <= images.length))]
+        : [];
+      return {
+        topic: String(question.topic || topic || "").trim().slice(0, 100),
+        question_type: type,
+        question: text.slice(0, 3000),
+        options,
+        answer: answer.slice(0, 1000),
+        explanation: explanation.slice(0, 3000),
+        source_image_indexes: sourceIndexes
+      };
+    });
+
+    return {
+      questions: sanitized,
+      model: "gpt-6.1-terra",
+      usage: {
+        inputTokens: Number(responseBody.usage?.input_tokens || 0),
+        outputTokens: Number(responseBody.usage?.output_tokens || 0)
+      }
+    };
   }
 );
