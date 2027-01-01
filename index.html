@@ -2341,7 +2341,7 @@ async function commitPastedTsv(){
   status.textContent='登録完了：'+p.prepared.length+'問追加・画像 '+imageCount+'枚保存・重複 '+p.duplicates+'問スキップ・エラー '+p.errors.length+'行。問題数 '+p.before+'問 → '+after+'問。'+(cloudFailed?' クラウド画像 '+cloudFailed+'枚の保存に失敗しました。':cloudUploaded?' クラウドにも画像 '+cloudUploaded+'枚を保存しました。':'');
   document.getElementById('pastePreview').innerHTML='<div class="success">✓ 登録処理が完了しました</div><div class="stat">'+p.prepared.length+'問追加</div><div class="list-item between"><span>画像</span><strong>'+imageCount+'枚</strong></div><div class="list-item between"><span>問題数</span><strong>'+p.before+'問 → '+after+'問</strong></div><div class="list-item between"><span>重複スキップ</span><strong>'+p.duplicates+'問</strong></div><div class="list-item between"><span>登録できない行</span><strong>'+p.errors.length+'行</strong></div>'+(cloudFailed?'<div class="notice">端末には保存済みですが、クラウド画像 '+cloudFailed+'枚の保存に失敗しました。Googleログイン状態と通信を確認してください。</div>':'');
   document.getElementById('pastePreview').classList.remove('hide');clearPastedImportImageUrls(p);pendingTsvImport=null;
- }catch(error){console.error('Bulk TSV import failed:,error);status.textContent='登録に失敗しました：'+(error.message||error);button.disabled=false}
+ }catch(error){console.error('Bulk TSV import failed:',error);status.textContent='登録に失敗しました：'+(error.message||error);button.disabled=false}
 }
 function clearPastedTsv(){clearPastedImportImageUrls();document.getElementById('pasteQuestions').value='';document.getElementById('pasteStatus').textContent='';document.getElementById('pastePreview').classList.add('hide');document.getElementById('pasteCommitBtn').disabled=true;pendingTsvImport=null;}
 function importCsv(e){
