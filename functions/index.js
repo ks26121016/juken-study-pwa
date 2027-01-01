@@ -822,9 +822,13 @@ exports.backupQuestionImagesDaily = onSchedule(
   async () => {
     const bucket = getStorage().bucket();
     const dayKey = japanDayKey();
+    // One daily backup set for question images and family Gacha character images.
     const backupRoot = "backups/question-images/" + dayKey + "/";
     const sourcePrefixes = ["families/", "users/"];
     let scanned = 0, backedUp = 0, alreadyBackedUp = 0, failed = 0;
+    let questionImagesScanned = 0, gachaImagesScanned = 0;
+    let questionImagesBackedUp = 0, gachaImagesBackedUp = 0;
+    let questionImagesAlreadyBackedUp = 0, gachaImagesAlreadyBackedUp = 0;
     const failures = [];
 
     for (const sourcePrefix of sourcePrefixes) {
@@ -832,17 +836,25 @@ exports.backupQuestionImagesDaily = onSchedule(
       for (const sourceFile of files) {
         const name = sourceFile.name;
         if (name.startsWith("backups/")) continue;
-        if (!/^(families|users)\/[^/]+\/questions\/[^/]+\/image(?:-[2-5])?\.webp$/i.test(name)) continue;
+        const isQuestionImage = /^(families|users)\/[^/]+\/questions\/[^/]+\/image(?:-[2-5])?\.webp$/i.test(name);
+        const isGachaCharacterImage = /^families\/[^/]+\/gacha\/characters\/[^/]+\.(?:webp|png|jpe?g)$/i.test(name);
+        if (!isQuestionImage && !isGachaCharacterImage) continue;
         scanned++;
+        if (isQuestionImage) questionImagesScanned++;
+        if (isGachaCharacterImage) gachaImagesScanned++;
         const destination = bucket.file(backupRoot + name);
         try {
           const [exists] = await destination.exists();
           if (exists) {
             alreadyBackedUp++;
+            if (isQuestionImage) questionImagesAlreadyBackedUp++;
+            if (isGachaCharacterImage) gachaImagesAlreadyBackedUp++;
             continue;
           }
           await sourceFile.copy(destination);
           backedUp++;
+          if (isQuestionImage) questionImagesBackedUp++;
+          if (isGachaCharacterImage) gachaImagesBackedUp++;
         } catch (error) {
           failed++;
           if (failures.length < 5) failures.push((error.code ? String(error.code) + ": " : "") + (error.message || String(error)));
@@ -876,8 +888,18 @@ exports.backupQuestionImagesDaily = onSchedule(
       failed,
       deletedOldBackups,
       retentionDays: 30,
+      questionImagesScanned,
+      questionImagesBackedUp,
+      questionImagesAlreadyBackedUp,
+      gachaImagesScanned,
+      gachaImagesBackedUp,
+      gachaImagesAlreadyBackedUp,
       failures
     }, { merge: true });
-    console.log("Daily question image backup", { dayKey, scanned, backedUp, alreadyBackedUp, failed, deletedOldBackups });
+    console.log("Daily image backup (questions + Gacha)", {
+      dayKey, scanned, backedUp, alreadyBackedUp, failed, deletedOldBackups,
+      questionImagesScanned, questionImagesBackedUp, questionImagesAlreadyBackedUp,
+      gachaImagesScanned, gachaImagesBackedUp, gachaImagesAlreadyBackedUp
+    });
   }
 );
