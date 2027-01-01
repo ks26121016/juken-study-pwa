@@ -818,7 +818,7 @@ exports.recoverFamilyQuestionImages = onCall(
  */
 // Force a fresh deployment so Firebase reconciles the Cloud Scheduler trigger.
 exports.backupQuestionImagesDaily = onSchedule(
-  { schedule: "30 3 * * *", timeZone: "Asia/Tokyo", region: REGION, timeoutSeconds: 540, memory: "1GiB" },
+  { schedule: "30 3 * * *", timeZone: "Asia/Tokyo", region: REGION, timeoutSeconds: 540, memory: "1GiB", retryCount: 3 },
   async () => {
     const bucket = getStorage().bucket();
     const dayKey = japanDayKey();
