@@ -678,7 +678,7 @@
 
 <div class="io-section" style="border-top:1px solid var(--line);padding:9px 0">
 <strong>スプレッドシートから直接貼り付け</strong>
-<p class="muted small" style="margin:3px 0 6px">9列のTSVを貼り付けて登録します（見出し行はあってもなくても可）。</p>
+<p class="muted small" style="margin:3px 0 6px">9列のTSVを貼り付けて登録します（見出し行はあってもなくても可）。「登録内容を確認」で全問をプレビューし、各問題に図・グラフを最大5枚添付できます。</p>
 <div class="muted small" style="margin-bottom:5px">学年　科目　回　単元　回答形式　問題　選択肢　正解　解説</div>
 <textarea id="pasteQuestions" rows="3" style="width:100%;min-height:72px" placeholder="小5	理科	17	水溶液	multi_choice	水に溶けたとき電流を通すものを2つ選べ	食塩水|砂糖水|塩酸|エタノール水溶液	食塩水|塩酸	複数の正解は「|」で区切る"></textarea>
 <div class="row" style="gap:6px;margin-top:6px"><button class="btn secondary small" onclick="previewPastedTsv()">登録内容を確認</button><button class="btn small" id="pasteCommitBtn" onclick="commitPastedTsv()" disabled>確認して登録</button><button class="btn ghost small" onclick="clearPastedTsv()">クリア</button></div>
@@ -2273,22 +2273,77 @@ function parsePastedTsv(){
  });
  return {prepared,duplicates,errors,hasHeader,before:questions.length};
 }
+function clearPastedImportImageUrls(p=pendingTsvImport){(p?.prepared||[]).forEach(q=>(q.importImages||[]).forEach(x=>{if(x.url)URL.revokeObjectURL(x.url)}))}
+function renderPastedTsvPreview(){
+ const p=pendingTsvImport,panel=document.getElementById('pastePreview');if(!p||!panel)return;
+ const subjects=['理科','社会','国語','算数','その他'],subjectSummary=subjects.map(subject=>({subject,count:p.prepared.filter(q=>q.subject===subject).length})).filter(x=>x.count).map(x=>'<div class="list-item between"><span>'+x.subject+'</span><strong>'+x.count+'問</strong></div>').join('');
+ const cards=p.prepared.map((q,index)=>{
+  q.importImages=q.importImages||[];
+  const images=q.importImages.map((x,i)=>'<div style="position:relative;min-width:0;border:1px solid var(--line);border-radius:8px;padding:4px"><img src="'+x.url+'" alt="問題 '+(index+1)+' の画像 '+(i+1)+'" style="display:block;width:100%;height:130px;object-fit:contain;background:#f8fafc;border-radius:5px"><button type="button" class="btn ghost small" style="width:100%;min-height:32px;margin-top:4px;padding:4px" onclick="removePastedQuestionImage('+index+','+i+')">画像を外す</button></div>').join('');
+  return '<article style="border:1px solid var(--line);border-radius:11px;padding:11px;margin-top:10px;background:#fff">'+
+   '<div class="between"><strong>問題 '+(index+1)+'</strong><span class="pill">'+esc(q.subject)+'・'+esc(q.grade||'')+'</span></div>'+
+   '<div class="small muted" style="margin-top:4px">'+esc(q.session||'')+(q.topic?' / '+esc(q.topic):'')+' ・ '+(q.questionType==='word'?'記述':q.questionType==='multi_choice'?'複数選択':'選択')+'</div>'+
+   '<div style="font-weight:750;white-space:pre-wrap;margin-top:8px">'+esc(q.question)+'</div>'+
+   (q.options?.length?'<div class="small" style="white-space:pre-wrap;margin-top:7px">選択肢：'+esc(q.options.join(' ／ '))+'</div>':'')+
+   '<div class="small" style="margin-top:7px"><strong>正解：</strong>'+esc(q.answer)+'</div>'+
+   (q.explanation?'<div class="small muted" style="white-space:pre-wrap;margin-top:5px">解説：'+esc(q.explanation)+'</div>':'')+
+   '<div style="margin-top:10px"><strong class="small">問題画像（最大5枚）</strong><div class="small muted">この問題に使う図・グラフを選択してください。選択すると下に表示されます。</div>'+
+   '<input type="file" accept="image/*" multiple style="display:block;width:100%;margin-top:7px;font-size:13px" onchange="attachPastedQuestionImages('+index+',this)" '+(q.importImages.length>=5?'disabled':'')+'>'+
+   (images?'<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px">'+images+'</div>':'<div class="small muted" style="margin-top:6px">画像はまだ添付されていません。</div>')+
+   '</div></article>';
+ }).join('');
+ panel.classList.remove('hide');
+ panel.innerHTML='<strong>登録前プレビュー</strong><div class="stat" style="margin-top:8px">'+p.prepared.length+'問</div><div style="margin-top:8px">'+(subjectSummary||'<div class="muted small">登録予定の問題はありません。</div>')+'</div>'+
+  '<div class="list-item between"><span>重複スキップ</span><strong>'+p.duplicates+'問</strong></div><div class="list-item between"><span>登録できない行</span><strong class="'+(p.errors.length?'error':'success')+'">'+p.errors.length+'行</strong></div><div class="list-item between"><span>画像添付済み</span><strong>'+p.prepared.filter(q=>(q.importImages||[]).length).length+' / '+p.prepared.length+'問</strong></div><div class="list-item between"><span>登録前 → 登録後</span><strong>'+p.before+' → '+(p.before+p.prepared.length)+'問</strong></div>'+
+  (p.errors.length?'<div class="notice">確認が必要な行<br>'+p.errors.map(e=>e.line+'行目：'+esc(e.message)).join('<br>')+'</div>':'<div class="success">入力チェック完了。内容と画像を確認して登録できます。</div>')+
+  '<div style="margin-top:12px"><strong>各問題の内容・画像を確認</strong>'+cards+'</div>';
+}
+async function attachPastedQuestionImages(index,input){
+ const q=pendingTsvImport?.prepared[index];if(!q)return;
+ const files=Array.from(input.files||[]);if(q.importImages.length+files.length>5){alert('1問につき画像は最大5枚です。');input.value='';return}
+ input.disabled=true;
+ try{for(const file of files){const blob=await compressQuestionImage(file);q.importImages.push({blob,url:URL.createObjectURL(blob)})}renderPastedTsvPreview()}
+ catch(error){alert(error.message||'画像を読み込めませんでした。')}
+ finally{if(input.isConnected)input.disabled=false}
+}
+function removePastedQuestionImage(index,imageIndex){
+ const q=pendingTsvImport?.prepared[index];if(!q||!q.importImages?.[imageIndex])return;
+ const [item]=q.importImages.splice(imageIndex,1);if(item.url)URL.revokeObjectURL(item.url);renderPastedTsvPreview();
+}
 function previewPastedTsv(){
- const status=document.getElementById('pasteStatus'),panel=document.getElementById('pastePreview'),btn=document.getElementById('pasteCommitBtn');
- try{const p=pendingTsvImport=parsePastedTsv(),subjects=['理科','社会','国語','算数','その他'],subjectCounts=subjects.map(subject=>({subject,count:p.prepared.filter(q=>q.subject===subject).length})),subjectSummary=subjectCounts.filter(x=>x.count>0).map(x=>'<div class="list-item between"><span>'+x.subject+'</span><strong>'+x.count+'問</strong></div>').join('');
- panel.classList.remove('hide');panel.innerHTML='<strong>登録内容の確認</strong><div class="stat" style="margin-top:8px">'+p.prepared.length+'問 登録予定</div><div style="margin-top:8px">'+(subjectSummary||'<div class="muted small">登録予定の問題はありません。</div>')+'</div><div class="list-item between"><span>重複スキップ</span><strong>'+p.duplicates+'問</strong></div><div class="list-item between"><span>登録できない行</span><strong class="'+(p.errors.length?'error':'success')+'">'+p.errors.length+'行</strong></div><div class="list-item between"><span>登録前 → 登録後</span><strong>'+p.before+' → '+(p.before+p.prepared.length)+'問</strong></div>'+(p.errors.length?'<div class="notice">確認が必要な行<br>'+p.errors.map(e=>e.line+'行目：'+esc(e.message)).join('<br>')+'</div>':'<div class="success">入力チェック完了。登録できます。</div>');
- btn.disabled=p.prepared.length===0;status.textContent=p.hasHeader?'ヘッダー行を認識しました。':'ヘッダーなしのデータとして確認しました。';
- }catch(e){pendingTsvImport=null;panel.classList.add('hide');btn.disabled=true;status.textContent=e.message}
+ const status=document.getElementById('pasteStatus'),btn=document.getElementById('pasteCommitBtn');
+ try{clearPastedImportImageUrls();const p=pendingTsvImport=parsePastedTsv();p.prepared.forEach(q=>q.importImages=[]);renderPastedTsvPreview();btn.disabled=p.prepared.length===0;status.textContent=(p.hasHeader?'ヘッダー行を認識しました。':'ヘッダーなしのデータとして確認しました。')+' 問題ごとに図・グラフを添付してプレビューできます。'}
+ catch(e){clearPastedImportImageUrls();pendingTsvImport=null;document.getElementById('pastePreview').classList.add('hide');btn.disabled=true;status.textContent=e.message}
 }
-function commitPastedTsv(){
+async function commitPastedTsv(){
  if(!pendingTsvImport){previewPastedTsv();if(!pendingTsvImport)return}
- const p=pendingTsvImport;if(document.getElementById('pasteQuestions').value.trim()===''){clearPastedTsv();return}
- if(p.prepared.length){questions=[...p.prepared,...questions];persist();renderQuestions()}
- const after=questions.length;document.getElementById('pasteStatus').textContent='登録完了：'+p.prepared.length+'問追加・重複 '+p.duplicates+'問スキップ・エラー '+p.errors.length+'行。問題数 '+p.before+'問 → '+after+'問。';
- document.getElementById('pastePreview').innerHTML='<div class="success">✓ 登録処理が完了しました</div><div class="stat">'+p.prepared.length+'問追加</div><div class="list-item between"><span>問題数</span><strong>'+p.before+'問 → '+after+'問</strong></div><div class="list-item between"><span>重複スキップ</span><strong>'+p.duplicates+'問</strong></div><div class="list-item between"><span>登録できない行</span><strong>'+p.errors.length+'行</strong></div>'+(p.errors.length?'<div class="notice">'+p.errors.map(e=>e.line+'行目：'+esc(e.message)).join('<br>')+'</div>':'');
- document.getElementById('pastePreview').classList.remove('hide');document.getElementById('pasteCommitBtn').disabled=true;pendingTsvImport=null;
+ const p=pendingTsvImport,button=document.getElementById('pasteCommitBtn'),status=document.getElementById('pasteStatus');
+ if(document.getElementById('pasteQuestions').value.trim()===''){clearPastedTsv();return}
+ if(!p.prepared.length){status.textContent='登録できる問題がありません。';return}
+ button.disabled=true;status.textContent='問題と画像を保存しています…';
+ try{
+  for(const q of p.prepared){
+   const imgs=q.importImages||[];
+   for(let i=0;i<imgs.length;i++){const key=i===0?q.id:String(q.id)+'::image::'+(i+1);await putQuestionImage(key,imgs[i].blob)}
+   q.hasImage=imgs.length>0;q.imageCount=imgs.length;q.imageLayout='row';
+  }
+  const imported=p.prepared.map(({importImages,...q})=>q);
+  questions=[...imported,...questions];persist();renderQuestions();
+  let cloudUploaded=0,cloudFailed=0;
+  if(firebaseAuth.currentUser){
+   for(const q of p.prepared)for(let i=0;i<(q.importImages||[]).length;i++){
+    const file=i===0?'image.webp':'image-'+(i+1)+'.webp';
+    try{const ref=firebaseStorage.ref().child(`${cloudStoragePrefix(firebaseAuth.currentUser)}/questions/${q.id}/${file}`);await ref.put(q.importImages[i].blob,{contentType:q.importImages[i].blob.type||'image/webp'});cloudUploaded++}
+    catch(error){cloudFailed++;console.warn('Bulk import image cloud upload failed:',error)}
+   }
+  }
+  const after=questions.length,imageCount=p.prepared.reduce((n,q)=>n+(q.importImages||[]).length,0);
+  status.textContent='登録完了：'+p.prepared.length+'問追加・画像 '+imageCount+'枚保存・重複 '+p.duplicates+'問スキップ・エラー '+p.errors.length+'行。問題数 '+p.before+'問 → '+after+'問。'+(cloudFailed?' クラウド画像 '+cloudFailed+'枚の保存に失敗しました。':cloudUploaded?' クラウドにも画像 '+cloudUploaded+'枚を保存しました。':'');
+  document.getElementById('pastePreview').innerHTML='<div class="success">✓ 登録処理が完了しました</div><div class="stat">'+p.prepared.length+'問追加</div><div class="list-item between"><span>画像</span><strong>'+imageCount+'枚</strong></div><div class="list-item between"><span>問題数</span><strong>'+p.before+'問 → '+after+'問</strong></div><div class="list-item between"><span>重複スキップ</span><strong>'+p.duplicates+'問</strong></div><div class="list-item between"><span>登録できない行</span><strong>'+p.errors.length+'行</strong></div>'+(cloudFailed?'<div class="notice">端末には保存済みですが、クラウド画像 '+cloudFailed+'枚の保存に失敗しました。Googleログイン状態と通信を確認してください。</div>':'');
+  document.getElementById('pastePreview').classList.remove('hide');pendingTsvImport=null;
+ }catch(error){console.error('Bulk TSV import failed:',error);status.textContent='登録に失敗しました：'+(error.message||error);button.disabled=false}
 }
-function clearPastedTsv(){document.getElementById('pasteQuestions').value='';document.getElementById('pasteStatus').textContent='';document.getElementById('pastePreview').classList.add('hide');document.getElementById('pasteCommitBtn').disabled=true;pendingTsvImport=null;}
+function clearPastedTsv(){clearPastedImportImageUrls();document.getElementById('pasteQuestions').value='';document.getElementById('pasteStatus').textContent='';document.getElementById('pastePreview').classList.add('hide');document.getElementById('pasteCommitBtn').disabled=true;pendingTsvImport=null;}
 function importCsv(e){
  const file=e.target.files[0];if(!file)return;const status=document.getElementById('csvStatus');status.textContent='CSVを読み込んでいます…';
  const reader=new FileReader();reader.onload=()=>{try{const rows=parseCsv(String(reader.result||''));if(rows.length<2)throw new Error('見出し行とデータ行を含むCSVを選んでください。');
