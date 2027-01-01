@@ -2360,7 +2360,13 @@ async function generateAiQuestionsFromImages(){
   };
   pendingAiGeneratedQuestions.questions.forEach(q=>q.importImages=q.sourceImageIndexes.map(n=>aiSourceImages[n-1]).filter(Boolean));
   renderAiGeneratedQuestionsPreview();
-  const usage=data.usage?("（入力 "+Number(data.usage.inputTokens||0).toLocaleString()+" / 出力 "+Number(data.usage.outputTokens||0).toLocaleString()+" tokens・概算 $"+Number(data.usage.estimatedCostUsd||0).toFixed(4)+"）"):"";
+  const usage=data.usage?(()=>{
+   const yen=value=>"約¥"+Math.round(Number(value||0)*150).toLocaleString();
+   const current="今回 "+yen(data.usage.estimatedCostUsd)+"（$"+Number(data.usage.estimatedCostUsd||0).toFixed(4)+"）";
+   const monthly=Number.isFinite(Number(data.usage.monthlyEstimatedCostUsd))
+    ?" / 今月累計 "+yen(data.usage.monthlyEstimatedCostUsd)+"（"+Number(data.usage.monthlyRequests||0)+"回）":"";
+   return "（"+current+monthly+"・入力 "+Number(data.usage.inputTokens||0).toLocaleString()+" / 出力 "+Number(data.usage.outputTokens||0).toLocaleString()+" tokens）";
+  })():"";
   status.textContent="生成完了："+pendingAiGeneratedQuestions.questions.length+"問。内容・正解・画像を確認して、登録する問題にチェックしてください。"+usage;
  }catch(error){
   console.error("AI image question generation failed:",error);
