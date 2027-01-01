@@ -2267,6 +2267,30 @@ function parseCsv(text){
 
 let aiSourceImages=[];
 let pendingAiGeneratedQuestions=null;
+async function compressAiSourceImage(file){
+ if(!file||!file.type.startsWith("image/"))throw Error("画像ファイルを選択してください。");
+ if(file.size>20*1024*1024)throw Error("写真は1枚20MB以下にしてください。");
+ const image=new Image(),url=URL.createObjectURL(file);
+ try{
+  await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error("写真を読み込めませんでした。"));image.src=url});
+  let scale=Math.min(1,2000/Math.max(image.naturalWidth,image.naturalHeight)),quality=.86,blob=null;
+  for(let attempt=0;attempt<10;attempt++){
+   const canvas=document.createElement("canvas");
+   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+   canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+   const context=canvas.getContext("2d");
+   if(!context)throw Error("写真の変換に失敗しました。");
+   context.drawImage(image,0,0,canvas.width,canvas.height);
+   blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",quality));
+   if(!blob)throw Error("写真を圧縮できませんでした。");
+   if(blob.size<=700*1024)return blob;
+   if(quality>.68)quality-=.08;else scale*=.88;
+   if(scale<.5)break;
+  }
+  if(!blob||blob.size>700*1024)throw Error("写真の容量を小さくできませんでした。写真の枚数を減らすか、画像を分けてください。");
+  return blob;
+ }finally{URL.revokeObjectURL(url)}
+}
 function clearAiSourceImages(){
  aiSourceImages.forEach(x=>{if(x.url)URL.revokeObjectURL(x.url)});
  aiSourceImages=[];
@@ -2284,8 +2308,7 @@ async function handleAiSourceImages(input){
  input.disabled=true;
  try{
   for(const file of files){
-   const blob=await compressQuestionImage(file);
-   if(blob.size>750*1024)throw Error("画像を圧縮できませんでした。画像を小さくして再度お試しください。");
+   const blob=await compressAiSourceImage(file);
    aiSourceImages.push({blob,url:URL.createObjectURL(blob),name:file.name||("教材画像"+(aiSourceImages.length+1))});
   }
   if(preview){
