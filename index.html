@@ -698,7 +698,8 @@
   <div class="field"><label for="aiImportCount">生成する問題数</label><select id="aiImportCount"><option value="5">5問</option><option value="10" selected>10問</option><option value="20">20問</option><option value="30">30問</option><option value="50">50問</option></select></div>
  </div>
  <div class="field"><label for="aiImportTopic">単元（任意）</label><input id="aiImportTopic" type="text" placeholder="例：森林とともに生きる"></div>
- <div class="muted small">画像内の文章・図・グラフをもとに出題します。関連する元画像は各問題に自動で紐づけます。AIの読み違いがないか、登録前に必ず確認してください。</div>
+ <div class="muted small">画像内の文章・図・グラフをもとに出題し、関連する元画像を各問題に自動で紐づけます（画像は元ページ単位で添付し、自動トリミングはしません）。AIの読み違いがないか、登録前に必ず確認してください。</div>
+ <div class="muted small" style="margin-top:5px">初回利用前にFirebase Secret ManagerへのAPIキー登録と、専用Cloud Functionのデプロイが必要です。生成ごとにOpenAI API利用料が発生し、完了後に概算を表示します。</div>
  <button type="button" class="btn" id="aiGenerateQuestionsBtn" onclick="generateAiQuestionsFromImages()" style="width:100%;margin-top:10px">画像を読み込んで問題を生成</button>
  <div id="aiImportStatus" class="muted small" role="status" aria-live="polite" style="margin-top:7px"></div>
  <div id="aiGeneratedPreview" class="hide" style="margin-top:10px"></div>
