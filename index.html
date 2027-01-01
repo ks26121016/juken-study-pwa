@@ -2359,7 +2359,7 @@ async function generateAiQuestionsFromImages(){
   };
   pendingAiGeneratedQuestions.questions.forEach(q=>q.importImages=q.sourceImageIndexes.map(n=>aiSourceImages[n-1]).filter(Boolean));
   renderAiGeneratedQuestionsPreview();
-  const usage=data.usage?("（入力 "+Number(data.usage.inputTokens||0).toLocaleString()+" / 出力 "+Number(data.usage.outputTokens||0).toLocaleString()+" tokens）"):"";
+  const usage=data.usage?("（入力 "+Number(data.usage.inputTokens||0).toLocaleString()+" / 出力 "+Number(data.usage.outputTokens||0).toLocaleString()+" tokens・概算 $"+Number(data.usage.estimatedCostUsd||0).toFixed(4)+"）"):"";
   status.textContent="生成完了："+pendingAiGeneratedQuestions.questions.length+"問。内容・正解・画像を確認して、登録する問題にチェックしてください。"+usage;
  }catch(error){
   console.error("AI image question generation failed:",error);
