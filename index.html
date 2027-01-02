@@ -1201,6 +1201,7 @@ async function refreshFamilyPanel(){
    // can take a long time on mobile and must not block family sharing controls.
    if(state)state.textContent="共有中";if(invite)invite.disabled=false;if(create)create.disabled=true;
    setFamilyMessage("家族共有を確認しました。画像の確認・移行をバックグラウンドで実行します。招待コードは発行できます。");
+   copyPersonalAiSourceImagesIntoFamily(user,fid).then(result=>{if(result.failed)setFamilyMessage("個人保存の教材画像の共有移行で"+result.failed+"件失敗しました。保存先診断を確認してください。",true);else if(result.copied)setFamilyMessage("個人保存の教材画像を家族共有へ"+result.copied+"枚移行しました（既存 "+result.already+"枚）。");}).catch(e=>{console.warn("Personal AI source image migration failed:",e);setFamilyMessage("教材画像の家族共有移行に失敗しました："+(e.message||e),true);});
    const imageSync=firebaseFunctions.httpsCallable("recoverFamilyQuestionImages");
    imageSync({sourceFamilyId:fid,targetFamilyId:fid}).then(response=>{
     const result=response.data||{};
@@ -1345,10 +1346,33 @@ async function copyAiSourceLibraryBetweenFamilies(sourceFamilyId,targetFamilyId)
  }catch(error){failed++;console.error("AI source library migration failed:",doc.id,error);}}
  return {copied,already,failed};
 }
+async function copyPersonalAiSourceImagesIntoFamily(user,familyId){
+ if(!user||!familyId)return {copied:0,already:0,failed:0};
+ const personal=firestore.collection("users").doc(user.uid).collection("aiSourceImages");
+ const family=firestore.collection("families").doc(familyId).collection("aiSourceImages");
+ const [sourceSnap,targetSnap]=await Promise.all([personal.get({source:"server"}),family.get({source:"server"})]);
+ const existing=new Set(targetSnap.docs.map(d=>d.id));let copied=0,already=0,failed=0;
+ for(const doc of sourceSnap.docs){
+  if(existing.has(doc.id)){already++;continue;}
+  try{
+   const data=doc.data()||{};
+   const oldPath=data.storagePath||("users/"+user.uid+"/aiSourceImages/"+doc.id+".webp");
+   const url=await firebaseStorage.ref().child(oldPath).getDownloadURL();
+   const response=await fetch(url);if(!response.ok)throw new Error("画像ダウンロード失敗（HTTP "+response.status+"）");
+   const blob=await response.blob();
+   const newPath="families/"+familyId+"/aiSourceImages/"+doc.id+".webp";
+   await firebaseStorage.ref().child(newPath).put(blob,{contentType:blob.type||"image/webp",customMetadata:{originalName:data.name||"教材画像"}});
+   await family.doc(doc.id).set({...data,storagePath:newPath,migratedFromPersonal:true,migratedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:false});
+   copied++;
+  }catch(error){failed++;console.error("Personal AI source image migration failed:",doc.id,error);}
+ }
+ return {copied,already,failed,total:sourceSnap.size};
+}
 async function copyPersonalDataIntoFamily(user,familyId){
  const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
  for(const col of ["questions","logs"]){const [source,target]=await Promise.all([personal.collection(col).get({source:"server"}),family.collection(col).get({source:"server"})]);const existing=new Set(target.docs.map(d=>d.id));const missing=source.docs.filter(d=>!existing.has(d.id));for(let i=0;i<missing.length;i+=400){const batch=firestore.batch();missing.slice(i,i+400).forEach(d=>batch.set(family.collection(col).doc(d.id),d.data(),{merge:false}));await batch.commit()}}
  await copyPersonalImagesIntoFamily(user,familyId);
+ await copyPersonalAiSourceImagesIntoFamily(user,familyId);
 }
 async function createFamilySpace(){
  const user=firebaseAuth.currentUser;if(!user){setFamilyMessage("先にGoogleログインしてください。",true);return}if(currentFamilyId()){setFamilyMessage("すでに家族共有に参加しています。");return}
