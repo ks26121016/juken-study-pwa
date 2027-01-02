@@ -984,7 +984,7 @@ exports.generateQuestionsFromImages = onCall(
             properties: {
               topic: { type: "string" },
               difficulty: { type: "string", enum: ["基礎", "標準", "応用"] },
-              source_image_regions: { type: "array", items: { type: "object", additionalProperties: false, properties: { image_index: { type: "integer" }, x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } }, required: ["image_index", "x", "y", "width", "height"] } },
+              source_image_regions: { type: "array", items: { type: "object", additionalProperties: false, properties: { kind: { type: "string", enum: ["diagram", "text"] }, image_index: { type: "integer" }, x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } }, required: ["kind", "image_index", "x", "y", "width", "height"] } },
               question_type: { type: "string", enum: ["word", "choice", "multi_choice"] },
               question: { type: "string" },
               options: { type: "array", items: { type: "string" } },
@@ -1018,7 +1018,7 @@ exports.generateQuestionsFromImages = onCall(
         "7. wordではoptionsを空配列にする。answerは採点可能な簡潔な正解にする。\n" +
         "8. explanationには、なぜその答えになるかを小学生にも分かるように説明する。\n" +
         "9. source_image_indexesには、その問題を解くために参照する画像番号を1から始まる整数で指定する。\n" +
-        "10. source_image_regionsには、問題に必要な図・表・グラフ・本文の範囲を画像ごとに正規化座標（0〜1）で指定する。x,yは左上、width,heightは範囲の幅と高さ。余白を少し含め、切り抜きが必要ない場合は空配列にする。\n" +
+        "10. source_image_regionsには、問題に表示してよい図・表・グラフ・模式図・地図・写真などの非文章資料だけを指定する。kindは図表ならdiagram、文章・本文・説明文ならtextとする。演習で表示するのはkind=diagramだけである。図表と文章が同じ画像にある場合は図表部分だけを切り抜き、文章部分を含めない。文章だけの範囲はkind=textとし、図表がない場合は空配列にする。座標は画像全体に対する0〜1の正規化座標で、x,yは左上、width,heightは範囲の幅と高さ。\n" +
         "11. topicは指定された単元名をそのまま返す。未指定の場合は空文字にし、単元を新しく作らない。difficultyは指定された値をそのまま返す。\n" +
         "12. 指定数ちょうど" + count + "問を出力する。前置きや後書きは出力しない。\n\n" +
         "画像番号とファイル名：\n" +
@@ -1113,7 +1113,7 @@ exports.generateQuestionsFromImages = onCall(
         ? [...new Set(question.source_image_indexes.map(Number).filter((value) =>
             Number.isInteger(value) && value >= 1 && value <= images.length))]
         : [];
-      const regions = Array.isArray(question.source_image_regions) ? question.source_image_regions.map((region) => ({ image_index: Number(region.image_index), x: Number(region.x), y: Number(region.y), width: Number(region.width), height: Number(region.height) })).filter((region) => Number.isInteger(region.image_index) && region.image_index >= 1 && region.image_index <= images.length && [region.x, region.y, region.width, region.height].every(Number.isFinite) && region.x >= 0 && region.y >= 0 && region.width > 0 && region.height > 0 && region.x + region.width <= 1.001 && region.y + region.height <= 1.001).slice(0, 5) : [];
+      const regions = Array.isArray(question.source_image_regions) ? question.source_image_regions.map((region) => ({ kind: String(region.kind || "text"), image_index: Number(region.image_index), x: Number(region.x), y: Number(region.y), width: Number(region.width), height: Number(region.height) })).filter((region) => ["diagram", "text"].includes(region.kind) && Number.isInteger(region.image_index) && region.image_index >= 1 && region.image_index <= images.length && [region.x, region.y, region.width, region.height].every(Number.isFinite) && region.x >= 0 && region.y >= 0 && region.width > 0 && region.height > 0 && region.x + region.width <= 1.001 && region.y + region.height <= 1.001).slice(0, 5) : [];
       return {
         topic,
         difficulty,
