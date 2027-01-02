@@ -2357,9 +2357,10 @@ async function handleAiSourceImages(input){
   }
   aiSourceImages.push(...added);
   renderAiSourceImagesPreview();
-  let saved=0;for(const item of added){try{await saveAiSourceImageToLibrary(item);saved++;}catch(saveError){console.warn("AI source image cloud save failed",saveError);}}
-  const libraryStatus=document.getElementById("aiSourceLibraryStatus");if(libraryStatus)libraryStatus.textContent=saved+"枚をクラウドに保存しました。"+(saved<added.length?"（"+(added.length-saved)+"枚は保存失敗）":"");
+  let saved=0;const saveErrors=[];
+  for(const item of added){try{await saveAiSourceImageToLibrary(item);saved++;}catch(saveError){console.warn("AI source image cloud save failed",saveError);saveErrors.push((item.name||"教材画像")+": "+(saveError.code?saveError.code+"：":"")+(saveError.message||String(saveError)));}}
   await loadAiSourceImageLibrary();
+  const libraryStatus=document.getElementById("aiSourceLibraryStatus");if(libraryStatus){libraryStatus.textContent=saved+"枚をクラウドに保存しました。"+(saveErrors.length?" 保存失敗 "+saveErrors.length+"枚："+saveErrors.join(" ／ "):"");libraryStatus.className=(saveErrors.length?"error":"muted")+" small";}
  }catch(error){
   added.forEach(x=>{if(x.url)URL.revokeObjectURL(x.url)});
   if(preview)preview.innerHTML='<div class="error small">'+esc(error.message||"画像を追加できませんでした。")+'</div>';
@@ -2383,9 +2384,9 @@ async function saveAiSourceImageToLibrary(item){
  const id=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
  const ref=aiSourceLibraryStorageRef(id);
  const metadata={grade:document.getElementById("aiImportGrade")?.value||"",subject:document.getElementById("aiImportSubject")?.value||"",session:String(document.getElementById("aiImportSession")?.value||"").trim(),topic:String(document.getElementById("aiImportTopic")?.value||"").trim()};
- await ref.put(item.blob,{contentType:item.blob.type||"image/webp",customMetadata:{originalName:item.name||"教材画像"}});
+ try{await ref.put(item.blob,{contentType:item.blob.type||"image/webp",customMetadata:{originalName:item.name||"教材画像"}});}catch(error){error.message="Storageへの画像アップロードに失敗："+(error.message||String(error));throw error;}
  try{await aiSourceLibraryRef().doc(id).set({name:item.name||"教材画像",storagePath:ref.fullPath,...metadata,createdAt:firebase.firestore.FieldValue.serverTimestamp(),createdBy:user.uid});}
- catch(error){try{await ref.delete()}catch(cleanupError){}throw error;}
+ catch(error){try{await ref.delete()}catch(cleanupError){console.warn("Uploaded source image cleanup failed",cleanupError);}error.message="Firestoreへの登録情報保存に失敗："+(error.message||String(error));throw error;}
  return id;
 }
 async function diagnoseAiSourceLibrary(){
