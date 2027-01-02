@@ -954,6 +954,7 @@ exports.generateQuestionsFromImages = onCall(
     const session = String(request.data?.session || "").trim().slice(0, 40);
     const topic = String(request.data?.topic || "").trim().slice(0, 100);
     const difficulty = String(request.data?.difficulty || "標準");
+    const gradingMode = String(request.data?.gradingMode || "mixed");
     const count = Number(request.data?.count);
     const images = Array.isArray(request.data?.images) ? request.data.images : [];
 
@@ -965,6 +966,7 @@ exports.generateQuestionsFromImages = onCall(
     }
     if (!session) throw new HttpsError("invalid-argument", "回・区分を入力してください。");
     if (!["基礎", "標準", "応用"].includes(difficulty)) throw new HttpsError("invalid-argument", "出題難易度を選択してください。");
+    if (!["mixed", "ai_written"].includes(gradingMode)) throw new HttpsError("invalid-argument", "問題形式の指定が不正です。");
     if (!Number.isInteger(count) || count < 1 || count > 50) {
       throw new HttpsError("invalid-argument", "生成数は1〜50問で指定してください。");
     }
@@ -1038,8 +1040,10 @@ exports.generateQuestionsFromImages = onCall(
         "枚の教材写真だけを根拠に、" + grade + "向けの" + subject + "の問題を正確に" + count + "問作成してください。\n" +
         "回・区分：" + session + "\n" +
         "単元指定：" + (topic || "未指定。単元名を作らず、空欄のままにする") + "\n" +
-        "出題難易度：" + difficulty + "\n\n" +
+        "出題難易度：" + difficulty + "\n" +
+        "生成形式：" + (gradingMode === "ai_written" ? "AI採点対象の記述問題のみ" : "記述・選択を混在してよい") + "\n\n" +
         "作成ルール：\n" +
+        (gradingMode === "ai_written" ? "最優先：すべての問題を記述式（question_typeは必ずword）にする。選択肢を使う問題、選択肢から選ばせる問題、穴埋めで選択肢を提示する問題は作らない。児童が自分の言葉で答えを記述でき、模範解答と採点観点を明確にできる設問にする。answerには模範解答を、explanationには採点の根拠を含める。\n" : "") +
         "1. 写真内の文章・図・表・グラフを注意深く読み、教材に書かれている事実から出題する。\n" +
         "2. 読み取れない文字・数値・図の関係を推測で補わない。根拠が不足する内容は問題にしない。\n" +
         "3. 指定された出題難易度を厳守する。基礎は重要語句・基本知識、標準は標準的な理解・活用、応用は複数知識を組み合わせる思考問題とする。\n" +
