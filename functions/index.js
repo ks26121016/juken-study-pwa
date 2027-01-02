@@ -909,6 +909,37 @@ exports.backupQuestionImagesDaily = onSchedule(
 
 
 /**
+ * AI scoring for explicitly parent-enabled written questions.
+ * AI scores are stored separately from binary correctness and do not affect Gacha.
+ */
+exports.gradeWrittenAnswer = onCall(
+ { region: REGION, timeoutSeconds: 90, secrets: [OPENAI_API_KEY] },
+ async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "AI採点にはGoogleログインが必要です。");
+  if (request.data?.aiGrading !== true) throw new HttpsError("permission-denied", "AI採点対象として指定されていません。");
+  const question=String(request.data?.question||"").trim().slice(0,3000);
+  const referenceAnswer=String(request.data?.referenceAnswer||"").trim().slice(0,1500);
+  const explanation=String(request.data?.explanation||"").trim().slice(0,3000);
+  const submittedAnswer=String(request.data?.submittedAnswer||"").trim().slice(0,5000);
+  const familyId=String(request.data?.familyId||"").trim();
+  if(!question||!referenceAnswer||!submittedAnswer)throw new HttpsError("invalid-argument","問題・模範解答・入力した解答を確認してください。");
+  if(familyId){const member=await db.collection("families").doc(familyId).collection("members").doc(request.auth.uid).get();if(!member.exists)throw new HttpsError("permission-denied","この家族共有への参加が確認できません。")}
+  const schema={type:"object",additionalProperties:false,properties:{score:{type:"integer",minimum:0,maximum:10},feedback:{type:"string"}},required:["score","feedback"]};
+  let response;
+  try{
+   response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:"Bearer "+OPENAI_API_KEY.value(),"Content-Type":"application/json"},body:JSON.stringify({model:"gpt-6.3-astra",store:false,max_output_tokens:1000,input:[{role:"user",content:[{type:"input_text",text:"あなたは日本の小学生向け中学受験教材の採点者です。記述解答を10点満点の整数で採点してください。重要な内容・因果関係・条件が含まれていれば表現の違いは許容し、重要要素の欠落や誤りは減点します。部分点を適切に与え、解答にない内容を推測して加点しないでください。講評は日本語で、できている点・不足点・改善点を説明してください。\\n【問題】"+question+"\\n【模範解答】"+referenceAnswer+"\\n【解説】"+explanation+"\\n【受験者の解答】"+submittedAnswer}]}],text:{format:{type:"json_schema",name:"written_answer_grade",strict:true,schema}}})});
+  }catch(error){console.error("AI written grading request failed:",error);throw new HttpsError("unavailable","AI採点サービスに接続できませんでした。")}
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok){console.error("AI grading API error",response.status);throw new HttpsError(response.status===429?"resource-exhausted":"unavailable","AI採点に失敗しました。時間をおいて再度お試しください。")}
+  const output=(body.output||[]).filter(x=>x.type==="message").flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text||"").join("\\n");
+  let result;try{result=JSON.parse(output)}catch(e){throw new HttpsError("data-loss","AI採点結果を読み取れませんでした。")}
+  const score=Number(result.score);if(!Number.isInteger(score)||score<0||score>10)throw new HttpsError("data-loss","AI採点結果の点数が不正です。");
+  return {score,feedback:String(result.feedback||"").slice(0,3000)};
+ }
+);
+
+
+/**
  * Generate study questions from user-supplied textbook photos.
  * The OpenAI credential is held in Firebase Secret Manager and never sent to clients.
  */
