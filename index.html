@@ -872,7 +872,7 @@ firebaseAuth.onAuthStateChanged(user => {
     logout.classList.remove("hide");
     document.getElementById("firebaseQuestionDiffSyncBtn").classList.remove("hide");
     document.getElementById("pcAuthoritativeSyncBtn").classList.remove("hide");
-    setTimeout(()=>{try{startRealtimeCloudSync(user);}catch(error){console.error("Cloud sync startup failed:",error);}try{loadFamilyGachaCatalog();}catch(error){console.error("Gacha catalog startup failed:",error);}try{refreshFamilyPanel().catch(error=>console.error("Family panel refresh failed:",error));}catch(error){console.error("Family panel startup failed:",error);}},0);
+    setTimeout(()=>{try{startRealtimeCloudSync(user);}catch(error){console.error("Cloud sync startup failed:",error);}try{loadFamilyGachaCatalog();}catch(error){console.error("Gacha catalog startup failed:",error);}try{refreshFamilyPanel().then(()=>loadAiSourceImageLibrary()).catch(error=>console.error("Family panel refresh failed:",error));}catch(error){console.error("Family panel startup failed:",error);}},0);
   } else {
     status.textContent="未ログイン";
     email.textContent="";
