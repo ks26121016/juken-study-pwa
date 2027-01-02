@@ -1323,6 +1323,19 @@ async function recoverQuestionImagesFromOldFamily(){
  }finally{if(button)button.disabled=false}
 }
 
+async function copyAiSourceLibraryBetweenFamilies(sourceFamilyId,targetFamilyId){
+ if(!sourceFamilyId||!targetFamilyId||sourceFamilyId===targetFamilyId)return {copied:0,already:0,failed:0};
+ const source=firestore.collection("families").doc(sourceFamilyId).collection("aiSourceImages"),target=firestore.collection("families").doc(targetFamilyId).collection("aiSourceImages");
+ const [sourceSnap,targetSnap]=await Promise.all([source.get({source:"server"}),target.get({source:"server"})]);
+ const existing=new Set(targetSnap.docs.map(d=>d.id));let copied=0,already=0,failed=0;
+ for(const doc of sourceSnap.docs){if(existing.has(doc.id)){already++;continue;}try{
+  const data=doc.data()||{},oldPath=data.storagePath||("families/"+sourceFamilyId+"/aiSourceImages/"+doc.id+".webp");
+  const downloadUrl=await firebaseStorage.ref().child(oldPath).getDownloadURL();const response=await fetch(downloadUrl);if(!response.ok)throw new Error("画像ダウンロード失敗");const blob=await response.blob();
+  const newPath="families/"+targetFamilyId+"/aiSourceImages/"+doc.id+".webp";await firebaseStorage.ref().child(newPath).put(blob,{contentType:blob.type||"image/webp",customMetadata:{originalName:data.name||"教材画像"}});
+  await target.doc(doc.id).set({...data,storagePath:newPath,migratedFromFamilyId:sourceFamilyId,migratedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:false});copied++;
+ }catch(error){failed++;console.error("AI source library migration failed:",doc.id,error);}}
+ return {copied,already,failed};
+}
 async function copyPersonalDataIntoFamily(user,familyId){
  const personal=firestore.collection("users").doc(user.uid),family=firestore.collection("families").doc(familyId);
  for(const col of ["questions","logs"]){const [source,target]=await Promise.all([personal.collection(col).get({source:"server"}),family.collection(col).get({source:"server"})]);const existing=new Set(target.docs.map(d=>d.id));const missing=source.docs.filter(d=>!existing.has(d.id));for(let i=0;i<missing.length;i+=400){const batch=firestore.batch();missing.slice(i,i+400).forEach(d=>batch.set(family.collection(col).doc(d.id),d.data(),{merge:false}));await batch.commit()}}
@@ -1393,11 +1406,13 @@ async function joinFamilySpace(){
    (async()=>{
     try{
      await copyPersonalDataIntoFamily(user,familyId);
+     const libraryResult=await copyAiSourceLibraryBetweenFamilies(currentId,familyId);
      const imageSync=firebaseFunctions.httpsCallable("recoverFamilyQuestionImages");
      const imageResult=await imageSync({sourceFamilyId:currentId||familyId,targetFamilyId:familyId});
      const imageData=imageResult.data||{};
      if(Number(imageData.failed||0)>0)throw new Error("画像コピー失敗："+imageData.failed+"件");
-     setFamilyMessage("同期先 "+familyId.slice(-6)+" への切替完了。画像はサーバー側で確認済み（コピー "+(imageData.copied||0)+"枚／既存 "+(imageData.already||0)+"枚）。旧データは削除していません。");
+     await loadAiSourceImageLibrary();
+     setFamilyMessage("同期先 "+familyId.slice(-6)+" への切替完了。教材画像ライブラリ "+libraryResult.copied+"枚を移行（既存 "+libraryResult.already+"枚／失敗 "+libraryResult.failed+"件）。問題画像はコピー "+(imageData.copied||0)+"枚／既存 "+(imageData.already||0)+"枚。旧データは削除していません。");
     }catch(copyError){
      console.error("Family switch background copy failed:",copyError);
      setFamilyMessage("同期先は "+familyId.slice(-6)+" に切替済みです。問題・画像の追加コピーのみ失敗しました："+(copyError.message||copyError)+"。同期先は変更されていません。",true);
