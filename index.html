@@ -2274,22 +2274,25 @@ async function compressAiSourceImage(file){
  const image=new Image(),url=URL.createObjectURL(file);
  try{
   await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error("写真を読み込めませんでした。"));image.src=url});
-  let scale=Math.min(1,2000/Math.max(image.naturalWidth,image.naturalHeight)),quality=.86,blob=null;
-  for(let attempt=0;attempt<10;attempt++){
-   const canvas=document.createElement("canvas");
+  let scale=Math.min(1,1800/Math.max(image.naturalWidth,image.naturalHeight));
+  const canvas=document.createElement("canvas"),context=canvas.getContext("2d");
+  if(!context)throw Error("写真の変換に失敗しました。");
+  for(let sizeTry=0;sizeTry<12;sizeTry++){
    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-   const context=canvas.getContext("2d");
-   if(!context)throw Error("写真の変換に失敗しました。");
+   context.clearRect(0,0,canvas.width,canvas.height);
    context.drawImage(image,0,0,canvas.width,canvas.height);
-   blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",quality));
-   if(!blob)throw Error("写真を圧縮できませんでした。");
-   if(blob.size<=700*1024)return blob;
-   if(quality>.68)quality-=.08;else scale*=.88;
-   if(scale<.5)break;
+   for(const mime of ["image/webp","image/jpeg"]){
+    for(const quality of [.82,.70,.58,.46,.34]){
+     const blob=await new Promise(resolve=>canvas.toBlob(resolve,mime,quality));
+     if(!blob)continue;
+     if(blob.size<=760*1024)return blob;
+    }
+   }
+   scale*=.82;
+   if(scale<.22)break;
   }
-  if(!blob||blob.size>700*1024)throw Error("写真の容量を小さくできませんでした。写真の枚数を減らすか、画像を分けてください。");
-  return blob;
+  throw Error("写真を十分に圧縮できませんでした。写真を1枚ずつ撮り直すか、画像を小さくしてお試しください。");
  }finally{URL.revokeObjectURL(url)}
 }
 function clearAiSourceImages(resetInput=true){
