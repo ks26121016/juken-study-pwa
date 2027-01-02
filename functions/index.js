@@ -922,6 +922,7 @@ exports.generateQuestionsFromImages = onCall(
     const subject = String(request.data?.subject || "");
     const session = String(request.data?.session || "").trim().slice(0, 40);
     const topic = String(request.data?.topic || "").trim().slice(0, 100);
+    const difficulty = String(request.data?.difficulty || "標準");
     const count = Number(request.data?.count);
     const images = Array.isArray(request.data?.images) ? request.data.images : [];
 
@@ -932,6 +933,7 @@ exports.generateQuestionsFromImages = onCall(
       throw new HttpsError("invalid-argument", "科目を選択してください。");
     }
     if (!session) throw new HttpsError("invalid-argument", "回・区分を入力してください。");
+    if (!["基礎", "標準", "応用"].includes(difficulty)) throw new HttpsError("invalid-argument", "出題難易度を選択してください。");
     if (!Number.isInteger(count) || count < 1 || count > 50) {
       throw new HttpsError("invalid-argument", "生成数は1〜50問で指定してください。");
     }
@@ -981,6 +983,8 @@ exports.generateQuestionsFromImages = onCall(
             additionalProperties: false,
             properties: {
               topic: { type: "string" },
+              difficulty: { type: "string", enum: ["基礎", "標準", "応用"] },
+              source_image_regions: { type: "array", items: { type: "object", additionalProperties: false, properties: { image_index: { type: "integer" }, x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } }, required: ["image_index", "x", "y", "width", "height"] } },
               question_type: { type: "string", enum: ["word", "choice", "multi_choice"] },
               question: { type: "string" },
               options: { type: "array", items: { type: "string" } },
@@ -988,7 +992,7 @@ exports.generateQuestionsFromImages = onCall(
               explanation: { type: "string" },
               source_image_indexes: { type: "array", items: { type: "integer" } }
             },
-            required: ["topic", "question_type", "question", "options", "answer", "explanation", "source_image_indexes"]
+            required: ["topic", "difficulty", "source_image_regions", "question_type", "question", "options", "answer", "explanation", "source_image_indexes"]
           }
         }
       },
@@ -1001,18 +1005,22 @@ exports.generateQuestionsFromImages = onCall(
         "あなたは日本の中学受験に精通した教材編集者です。添付された" + images.length +
         "枚の教材写真だけを根拠に、" + grade + "向けの" + subject + "の問題を正確に" + count + "問作成してください。\n" +
         "回・区分：" + session + "\n" +
-        "単元指定：" + (topic || "画像の内容から適切に分類") + "\n\n" +
+        "単元指定：" + (topic || "未指定。単元名を作らず、空欄のままにする") + "\n" +
+        "出題難易度：" + difficulty + "\n\n" +
         "作成ルール：\n" +
         "1. 写真内の文章・図・表・グラフを注意深く読み、教材に書かれている事実から出題する。\n" +
         "2. 読み取れない文字・数値・図の関係を推測で補わない。根拠が不足する内容は問題にしない。\n" +
-        "3. 指定された学年に適した難易度で、同じ知識を問う問題の重複を避け、幅広い重要事項を問う。\n" +
+        "3. 指定された出題難易度を厳守する。基礎は重要語句・基本知識、標準は標準的な理解・活用、応用は複数知識を組み合わせる思考問題とする。\n" +
+        "4. 同じ知識を問う問題の重複を避け、幅広い重要事項を問う。\n" +
         "4. 問題文は自分の言葉で作成し、教材本文を長くそのまま転載しない。\n" +
         "5. question_typeは記述ならword、単一選択ならchoice、複数選択ならmulti_choiceとする。\n" +
         "6. choiceのoptionsは2〜5個。answerは選択肢と完全一致させる。multi_choiceのanswerは正解を|で連結する。\n" +
         "7. wordではoptionsを空配列にする。answerは採点可能な簡潔な正解にする。\n" +
         "8. explanationには、なぜその答えになるかを小学生にも分かるように説明する。\n" +
-        "9. source_image_indexesには、その問題を解くために参照する画像番号を1から始まる整数で指定する。複数画像を使う場合は複数指定し、画像が不要なら空配列にする。\n" +
-        "10. 指定数ちょうど" + count + "問を出力する。前置きや後書きは出力しない。\n\n" +
+        "9. source_image_indexesには、その問題を解くために参照する画像番号を1から始まる整数で指定する。\n" +
+        "10. source_image_regionsには、問題に必要な図・表・グラフ・本文の範囲を画像ごとに正規化座標（0〜1）で指定する。x,yは左上、width,heightは範囲の幅と高さ。余白を少し含め、切り抜きが必要ない場合は空配列にする。\n" +
+        "11. topicは指定された単元名をそのまま返す。未指定の場合は空文字にし、単元を新しく作らない。difficultyは指定された値をそのまま返す。\n" +
+        "12. 指定数ちょうど" + count + "問を出力する。前置きや後書きは出力しない。\n\n" +
         "画像番号とファイル名：\n" +
         validatedImages.map((image, index) => (index + 1) + ": " + image.name).join("\n")
     }];
@@ -1105,8 +1113,11 @@ exports.generateQuestionsFromImages = onCall(
         ? [...new Set(question.source_image_indexes.map(Number).filter((value) =>
             Number.isInteger(value) && value >= 1 && value <= images.length))]
         : [];
+      const regions = Array.isArray(question.source_image_regions) ? question.source_image_regions.map((region) => ({ image_index: Number(region.image_index), x: Number(region.x), y: Number(region.y), width: Number(region.width), height: Number(region.height) })).filter((region) => Number.isInteger(region.image_index) && region.image_index >= 1 && region.image_index <= images.length && [region.x, region.y, region.width, region.height].every(Number.isFinite) && region.x >= 0 && region.y >= 0 && region.width > 0 && region.height > 0 && region.x + region.width <= 1.001 && region.y + region.height <= 1.001).slice(0, 5) : [];
       return {
-        topic: String(question.topic || topic || "").trim().slice(0, 100),
+        topic,
+        difficulty,
+        source_image_regions: regions,
         question_type: type,
         question: text.slice(0, 3000),
         options,
