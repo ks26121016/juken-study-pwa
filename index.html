@@ -585,27 +585,7 @@
 
 </section>
 <section id="data" class="panel">
-<h1 style="font-size:22px;margin:0">その他</h1><div class="muted">家族共有・データ管理などの設定</div>
-<section id="familySharePanel" class="card" style="margin:22px 0 0;padding:12px 14px">
- <div class="between" style="align-items:center"><strong>家族で共有</strong><span id="familyShareState" class="pill">未設定</span></div>
- <p class="muted small" style="margin:7px 0">家族コードで別のGoogleアカウントを招待し、問題・学習履歴を共有します。</p>
- <div id="familyShareActions" class="row">
-  <button type="button" class="btn secondary small" id="createFamilyBtn" onclick="createFamilySpace()">家族を作成</button>
-  <button type="button" class="btn ghost small" id="issueFamilyInviteBtn" onclick="issueFamilyInvite()" disabled>招待コードを発行</button>
- </div>
- <div class="row" style="margin-top:8px"><input id="familyInviteInput" inputmode="text" autocomplete="off" maxlength="12" placeholder="招待コードを入力" style="flex:1;min-width:130px;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn small" id="joinFamilyBtn" onclick="joinFamilySpace()">家族に参加</button></div>
- <div id="familyInviteOutput" class="notice hide" style="margin-top:9px"></div>
- <div id="familyShareMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">Googleログイン後に利用できます。</div>
- <div class="row" style="margin-top:8px;align-items:center;gap:8px"><span class="small muted">現在の家族ID</span><strong id="familyIdDisplay" class="small" style="overflow-wrap:anywhere">未確認</strong><button type="button" class="btn ghost small" onclick="copyCurrentFamilyId()">コピー</button></div>
- <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
-  <strong class="small">旧共有先から問題画像を復旧</strong>
-  <p class="muted small" style="margin:5px 0">共有先を切り替える前のID（6桁）を入力します。旧データは削除しません。</p>
-  <div class="row" style="gap:8px;align-items:center"><input id="oldQuestionImageFamilyId" inputmode="text" maxlength="6" value="q5K6UL" aria-label="旧共有ID" style="flex:1;min-width:0;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn secondary small" onclick="document.getElementById('oldQuestionImageFamilyId').select();try{document.execCommand('copy');document.getElementById('questionImageRecoveryStatus').textContent='旧共有IDをコピーしました。'}catch(e){document.getElementById('questionImageRecoveryStatus').textContent='入力欄を長押ししてコピーしてください。'}">IDをコピー</button><button type="button" class="btn secondary small" id="recoverQuestionImagesBtn" onclick="recoverQuestionImagesFromOldFamily()">画像を復旧</button></div>
-  <div id="questionImageRecoveryStatus" class="muted small" role="status" aria-live="polite" style="margin-top:7px"></div>
- </div>
-</section>
-
-
+<div><h1 style="font-size:22px;margin:0">データ管理</h1><div class="muted">ガチャキャラクター・AI問題生成・問題データの入出力を管理します。</div></div>
 <section class="card" id="gachaCharacterAdmin" style="margin:16px 0;padding:14px">
  <details id="gachaCharacterAdminDetails">
   <summary style="display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;list-style:none;font-weight:800;padding:4px 0;white-space:nowrap"><span style="font-size:clamp(12px,3.4vw,16px);white-space:nowrap;flex:1;min-width:0">ガチャキャラクター登録・管理</span><span class="pill" style="white-space:nowrap;flex:0 0 auto;font-size:10px;padding:5px 8px">保護者用・開く</span></summary>
@@ -629,65 +609,6 @@
 <div class="section-title">登録済みキャラクター</div><div class="row" style="gap:6px;margin:6px 0"><button type="button" class="btn secondary small" id="gachaCharacterReloadBtn">一覧を再読み込み</button><span id="gachaCharacterAdminStatus" class="muted small" role="status" aria-live="polite">画面更新確認 v20261230-2</span></div><div id="gachaCharacterAdminList"><div class="empty">ログイン状態と家族共有情報を確認しています。</div></div>
 </details>
 </section>
-<div><h1 style="font-size:22px;margin:0">データ管理</h1><div class="muted">問題データの一括登録・更新・書き出し・バックアップを行います。</div></div>
-<div class="section-title">問題データの入出力</div>
-<div class="card">
-<p class="muted">JSONは問題と学習記録のバックアップ用、CSVはスプレッドシートから問題を一括登録するために使います。</p>
-<div class="chatgpt-import-spec" style="border:1px solid #cbd8e6;border-radius:10px;padding:10px;margin:10px 0;background:#f7faff">
-<div class="between" style="align-items:center;gap:8px"><strong>ChatGPTに問題データを作成させる仕様</strong><button type="button" class="btn secondary small" onclick="copyChatGPTImportSpec()">仕様をコピー</button></div>
-<p class="muted small" style="margin:5px 0">教材・文章・画像と一緒にChatGPTへ渡す仕様です。出力を下の貼り付け欄にそのまま登録できます。</p>
-<textarea id="chatgptImportSpec" readonly rows="9" style="width:100%;min-height:150px;font-size:12px;line-height:1.45;background:#fff;border:1px solid #ccd6e1;border-radius:8px;padding:8px">あなたは「なんでもスタディ」用の問題データ作成アシスタントです。教材・文章・画像に忠実に問題データを作成してください。
-
-【出力形式】
-・TSVを必ずコピー可能なコードブロック1つにまとめる。コードブロック内はデータ行のみ。見出し行・説明文を入れない。
-・1問につき1行、列順は必ず9列：学年／科目／回／単元／回答形式／問題／選択肢／正解／解説。
-・列間はタブ、行間は改行。セル内にタブや改行を入れない。
-・全行を一括コピーできるように出力する。
-
-【列ルール】
-1 学年：小4／小5／小6。
-2 科目：理科／社会／国語／算数／その他。
-3 回：文字列として扱う。通常授業は「17」「18」など、講習は「冬期講習1」「冬期講習2」「夏期講習1」など、教材区分をそのまま入力する。「第」「回」は付けない。
-4 単元：教材の単元名。なければ空欄。
-5 回答形式：word／choice／multi_choice。解答方法で判定する。
-6 問題：一問一答として意味が通る原文に忠実な問題文。
-7 選択肢：choice／multi_choiceは選択肢を|区切り。wordは必ず空欄。
-8 正解：正確な答え。複数正解は|区切り。
-9 解説：短く要点を記載。不要なら空欄。
-
-【9列の厳守・列ずれ防止】
-・各行は必ず9列。word形式でも7列目の選択肢欄を省略しない。
-・word形式の正しい例：
-小4	国語	1	慣用句	word	□を巻く		舌	舌を巻くとは、感心すること。
-・上の例では問題と正解の間に空欄セルが1つある。空欄セルを表すタブを必ず2つ連続させる。
-・余分なタブを入れない。特にword行で正解・解説の位置をずらさない。
-・choiceの正解は選択肢のいずれかと完全一致させる。multi_choiceの正解は選択肢に含まれる値を|で区切る。
-・不明な回答形式や正解を推測で補わない。
-
-【教材の扱い】
-・印刷された問題を優先し、手書き解答は原則無視する。
-・教材にない情報を推測で補わない。判読不能・情報不足の問題は作らず、コードブロック外の確認事項に記載する。
-・図表が必要な場合は必要性を明記する。
-・問題の欠落・重複を防ぎ、大問と小問を区別して全問を抽出する。
-
-【出力前の必須検査】
-全行について、列数が9であること、wordの選択肢欄が空欄であること、正解が8列目にあること、choice／multi_choiceの選択肢と正解が一致すること、問題数に漏れ・重複がないことを確認する。
-不備があれば修正してから出力する。確認事項はTSVの外に分ける。
-目標は、貼り付け欄にそのまま登録できる正確なTSVを作ること。</textarea>
-<div id="chatgptImportSpecStatus" class="muted small" role="status" aria-live="polite" style="margin-top:5px">「仕様をコピー」で全ルールをコピーできます。</div>
-</div>
-
-<div class="io-section" style="border-top:1px solid var(--line);padding:9px 0">
-<strong>スプレッドシートから直接貼り付け</strong>
-<p class="muted small" style="margin:3px 0 6px">9列のTSVを貼り付けて登録します（見出し行はあってもなくても可）。「登録内容を確認」で全問をプレビューし、各問題に図・グラフを最大5枚添付できます。</p>
-<div class="muted small" style="margin-bottom:5px">学年　科目　回　単元　回答形式　問題　選択肢　正解　解説</div>
-<textarea id="pasteQuestions" rows="3" style="width:100%;min-height:72px" placeholder="小5	理科	17	水溶液	multi_choice	水に溶けたとき電流を通すものを2つ選べ	食塩水|砂糖水|塩酸|エタノール水溶液	食塩水|塩酸	複数の正解は「|」で区切る"></textarea>
-<div class="row" style="gap:6px;margin-top:6px"><button class="btn secondary small" onclick="previewPastedTsv()">登録内容を確認</button><button class="btn small" id="pasteCommitBtn" onclick="commitPastedTsv()" disabled>確認して登録</button><button class="btn ghost small" onclick="clearPastedTsv()">クリア</button></div>
-<div id="pasteStatus" class="muted small" role="status" aria-live="polite" style="margin-top:5px"></div>
-<div id="pastePreview" class="card hide" style="margin-top:8px" aria-live="polite"></div>
-</div>
-
-
 <div class="io-section" id="aiImageImport" style="border-top:1px solid var(--line);padding:12px 0">
  <div class="between" style="align-items:center;gap:8px"><strong>写真・画像からAIで問題を自動生成</strong><span class="pill">AI API</span></div>
  <p class="muted small" style="margin:4px 0 9px">教材の写真をまとめて選ぶと、内容を読み取り、指定した問題数を生成します。生成後に全問を確認・編集し、チェックした問題だけ登録できます。</p>
@@ -747,7 +668,81 @@
 </div>
 <div class="muted small" style="margin-top:7px">※読み込みは既存データに追加します。同じ科目・単元・問題・答えの組み合わせは重複登録しません。</div>
 </div>
+<div class="section-title">問題データの入出力</div>
+<div class="card">
+<p class="muted">JSONは問題と学習記録のバックアップ用、CSVはスプレッドシートから問題を一括登録するために使います。</p>
+<div class="chatgpt-import-spec" style="border:1px solid #cbd8e6;border-radius:10px;padding:10px;margin:10px 0;background:#f7faff">
+<div class="between" style="align-items:center;gap:8px"><strong>ChatGPTに問題データを作成させる仕様</strong><button type="button" class="btn secondary small" onclick="copyChatGPTImportSpec()">仕様をコピー</button></div>
+<p class="muted small" style="margin:5px 0">教材・文章・画像と一緒にChatGPTへ渡す仕様です。出力を下の貼り付け欄にそのまま登録できます。</p>
+<textarea id="chatgptImportSpec" readonly rows="9" style="width:100%;min-height:150px;font-size:12px;line-height:1.45;background:#fff;border:1px solid #ccd6e1;border-radius:8px;padding:8px">あなたは「なんでもスタディ」用の問題データ作成アシスタントです。教材・文章・画像に忠実に問題データを作成してください。
 
+【出力形式】
+・TSVを必ずコピー可能なコードブロック1つにまとめる。コードブロック内はデータ行のみ。見出し行・説明文を入れない。
+・1問につき1行、列順は必ず9列：学年／科目／回／単元／回答形式／問題／選択肢／正解／解説。
+・列間はタブ、行間は改行。セル内にタブや改行を入れない。
+・全行を一括コピーできるように出力する。
+
+【列ルール】
+1 学年：小4／小5／小6。
+2 科目：理科／社会／国語／算数／その他。
+3 回：文字列として扱う。通常授業は「17」「18」など、講習は「冬期講習1」「冬期講習2」「夏期講習1」など、教材区分をそのまま入力する。「第」「回」は付けない。
+4 単元：教材の単元名。なければ空欄。
+5 回答形式：word／choice／multi_choice。解答方法で判定する。
+6 問題：一問一答として意味が通る原文に忠実な問題文。
+7 選択肢：choice／multi_choiceは選択肢を|区切り。wordは必ず空欄。
+8 正解：正確な答え。複数正解は|区切り。
+9 解説：短く要点を記載。不要なら空欄。
+
+【9列の厳守・列ずれ防止】
+・各行は必ず9列。word形式でも7列目の選択肢欄を省略しない。
+・word形式の正しい例：
+小4	国語	1	慣用句	word	□を巻く		舌	舌を巻くとは、感心すること。
+・上の例では問題と正解の間に空欄セルが1つある。空欄セルを表すタブを必ず2つ連続させる。
+・余分なタブを入れない。特にword行で正解・解説の位置をずらさない。
+・choiceの正解は選択肢のいずれかと完全一致させる。multi_choiceの正解は選択肢に含まれる値を|で区切る。
+・不明な回答形式や正解を推測で補わない。
+
+【教材の扱い】
+・印刷された問題を優先し、手書き解答は原則無視する。
+・教材にない情報を推測で補わない。判読不能・情報不足の問題は作らず、コードブロック外の確認事項に記載する。
+・図表が必要な場合は必要性を明記する。
+・問題の欠落・重複を防ぎ、大問と小問を区別して全問を抽出する。
+
+【出力前の必須検査】
+全行について、列数が9であること、wordの選択肢欄が空欄であること、正解が8列目にあること、choice／multi_choiceの選択肢と正解が一致すること、問題数に漏れ・重複がないことを確認する。
+不備があれば修正してから出力する。確認事項はTSVの外に分ける。
+目標は、貼り付け欄にそのまま登録できる正確なTSVを作ること。</textarea>
+<div id="chatgptImportSpecStatus" class="muted small" role="status" aria-live="polite" style="margin-top:5px">「仕様をコピー」で全ルールをコピーできます。</div>
+</div>
+
+<div class="io-section" style="border-top:1px solid var(--line);padding:9px 0">
+<strong>スプレッドシートから直接貼り付け</strong>
+<p class="muted small" style="margin:3px 0 6px">9列のTSVを貼り付けて登録します（見出し行はあってもなくても可）。「登録内容を確認」で全問をプレビューし、各問題に図・グラフを最大5枚添付できます。</p>
+<div class="muted small" style="margin-bottom:5px">学年　科目　回　単元　回答形式　問題　選択肢　正解　解説</div>
+<textarea id="pasteQuestions" rows="3" style="width:100%;min-height:72px" placeholder="小5	理科	17	水溶液	multi_choice	水に溶けたとき電流を通すものを2つ選べ	食塩水|砂糖水|塩酸|エタノール水溶液	食塩水|塩酸	複数の正解は「|」で区切る"></textarea>
+<div class="row" style="gap:6px;margin-top:6px"><button class="btn secondary small" onclick="previewPastedTsv()">登録内容を確認</button><button class="btn small" id="pasteCommitBtn" onclick="commitPastedTsv()" disabled>確認して登録</button><button class="btn ghost small" onclick="clearPastedTsv()">クリア</button></div>
+<div id="pasteStatus" class="muted small" role="status" aria-live="polite" style="margin-top:5px"></div>
+<div id="pastePreview" class="card hide" style="margin-top:8px" aria-live="polite"></div>
+</div>
+<div class="section-title" style="margin-top:22px">その他</div>
+<section id="familySharePanel" class="card" style="margin:22px 0 0;padding:12px 14px">
+ <div class="between" style="align-items:center"><strong>家族で共有</strong><span id="familyShareState" class="pill">未設定</span></div>
+ <p class="muted small" style="margin:7px 0">家族コードで別のGoogleアカウントを招待し、問題・学習履歴を共有します。</p>
+ <div id="familyShareActions" class="row">
+  <button type="button" class="btn secondary small" id="createFamilyBtn" onclick="createFamilySpace()">家族を作成</button>
+  <button type="button" class="btn ghost small" id="issueFamilyInviteBtn" onclick="issueFamilyInvite()" disabled>招待コードを発行</button>
+ </div>
+ <div class="row" style="margin-top:8px"><input id="familyInviteInput" inputmode="text" autocomplete="off" maxlength="12" placeholder="招待コードを入力" style="flex:1;min-width:130px;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn small" id="joinFamilyBtn" onclick="joinFamilySpace()">家族に参加</button></div>
+ <div id="familyInviteOutput" class="notice hide" style="margin-top:9px"></div>
+ <div id="familyShareMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">Googleログイン後に利用できます。</div>
+ <div class="row" style="margin-top:8px;align-items:center;gap:8px"><span class="small muted">現在の家族ID</span><strong id="familyIdDisplay" class="small" style="overflow-wrap:anywhere">未確認</strong><button type="button" class="btn ghost small" onclick="copyCurrentFamilyId()">コピー</button></div>
+ <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+  <strong class="small">旧共有先から問題画像を復旧</strong>
+  <p class="muted small" style="margin:5px 0">共有先を切り替える前のID（6桁）を入力します。旧データは削除しません。</p>
+  <div class="row" style="gap:8px;align-items:center"><input id="oldQuestionImageFamilyId" inputmode="text" maxlength="6" value="q5K6UL" aria-label="旧共有ID" style="flex:1;min-width:0;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn secondary small" onclick="document.getElementById('oldQuestionImageFamilyId').select();try{document.execCommand('copy');document.getElementById('questionImageRecoveryStatus').textContent='旧共有IDをコピーしました。'}catch(e){document.getElementById('questionImageRecoveryStatus').textContent='入力欄を長押ししてコピーしてください。'}">IDをコピー</button><button type="button" class="btn secondary small" id="recoverQuestionImagesBtn" onclick="recoverQuestionImagesFromOldFamily()">画像を復旧</button></div>
+  <div id="questionImageRecoveryStatus" class="muted small" role="status" aria-live="polite" style="margin-top:7px"></div>
+ </div>
+</section>
 </section>
 <section id="stats" class="panel">
 <h1 style="font-size:22px;margin:0">学習記録</h1><div class="muted">期間を選んで学習成果の推移を確認できます。</div>
