@@ -694,11 +694,12 @@
  <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
   <div class="field"><label for="aiImportGrade">学年</label><select id="aiImportGrade"><option>小4</option><option>小5</option><option>小6</option></select></div>
   <div class="field"><label for="aiImportSubject">科目</label><select id="aiImportSubject"><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></div>
-  <div class="field"><label for="aiImportSession">回・区分</label><input id="aiImportSession" type="text" value="第18回" placeholder="例：第18回"></div>
-  <div class="field"><label for="aiImportCount">生成する問題数</label><select id="aiImportCount"><option value="5">5問</option><option value="10" selected>10問</option><option value="20">20問</option><option value="30">30問</option><option value="50">50問</option></select></div>
+  <div class="field"><label for="aiImportSession">回・区分</label><input id="aiImportSession" type="text" value="" placeholder="例：第18回"></div>
+  <div class="field"><label for="aiImportCount">生成する問題数</label><select id="aiImportCount"><option value="5" selected>5問</option><option value="10">10問</option><option value="20">20問</option><option value="30">30問</option><option value="50">50問</option></select></div>
  </div>
- <div class="field"><label for="aiImportTopic">単元（任意）</label><input id="aiImportTopic" type="text" placeholder="例：森林とともに生きる"></div>
- <div class="muted small">画像内の文章・図・グラフをもとに出題し、関連する元画像を各問題に自動で紐づけます（画像は元ページ単位で添付し、自動トリミングはしません）。AIの読み違いがないか、登録前に必ず確認してください。</div>
+ <div class="field"><label for="aiImportTopic">単元（任意・入力内容をそのまま使用）</label><input id="aiImportTopic" type="text" placeholder="例：森林とともに生きる"></div>
+ <div class="field"><label for="aiImportDifficulty">出題難易度</label><select id="aiImportDifficulty"><option value="基礎">基礎</option><option value="標準" selected>標準</option><option value="応用">応用</option></select></div>
+ <div class="muted small">画像内の文章・図・グラフをもとに出題し、関連する元画像を各問題に自動で紐づけます（問題ごとに関連箇所を自動抽出してトリミングします。画像の抽出位置は登録前に確認してください）。AIの読み違いがないか、登録前に必ず確認してください。</div>
  <div class="muted small" style="margin-top:5px">初回利用前にFirebase Secret ManagerへのAPIキー登録と、専用Cloud Functionのデプロイが必要です。生成ごとにOpenAI API利用料が発生し、完了後に概算を表示します。</div>
  <button type="button" class="btn" id="aiGenerateQuestionsBtn" onclick="generateAiQuestionsFromImages()" style="width:100%;margin-top:10px">画像を読み込んで問題を生成</button>
  <div id="aiImportStatus" class="muted small" role="status" aria-live="polite" style="margin-top:7px"></div>
@@ -2324,12 +2325,23 @@ async function handleAiSourceImages(input){
 function aiBlobToDataUrl(blob){
  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(reader.error||new Error("画像の読み込みに失敗しました。"));reader.readAsDataURL(blob)});
 }
+async function cropAiSourceRegion(blob,region){
+ const x=Number(region.x),y=Number(region.y),w=Number(region.width),h=Number(region.height);
+ if(![x,y,w,h].every(Number.isFinite)||x<0||y<0||w<=0||h<=0||x+w>1.001||y+h>1.001)throw Error("画像の切り抜き範囲が不正です。");
+ const url=URL.createObjectURL(blob),img=new Image();
+ try{await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error("切り抜き元画像を読み込めませんでした。"));img.src=url});
+ const sx=Math.max(0,Math.floor(x*img.naturalWidth)),sy=Math.max(0,Math.floor(y*img.naturalHeight)),sw=Math.min(img.naturalWidth-sx,Math.max(1,Math.ceil(w*img.naturalWidth))),sh=Math.min(img.naturalHeight-sy,Math.max(1,Math.ceil(h*img.naturalHeight)));
+ const canvas=document.createElement("canvas");canvas.width=sw;canvas.height=sh;const ctx=canvas.getContext("2d");if(!ctx)throw Error("画像の切り抜きに失敗しました。");ctx.drawImage(img,sx,sy,sw,sh,0,0,sw,sh);
+ const result=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",.88));if(!result)throw Error("切り抜き画像を作成できませんでした。");return result;
+ }finally{URL.revokeObjectURL(url)}
+}
 async function generateAiQuestionsFromImages(){
  const button=document.getElementById("aiGenerateQuestionsBtn"),status=document.getElementById("aiImportStatus");
  if(!firebaseAuth.currentUser){status.textContent="AI生成にはGoogleログインが必要です。先にクラウド同期へログインしてください。";return}
  if(!aiSourceImages.length){status.textContent="教材の写真・画像を先に選択してください。";return}
  if(!String(document.getElementById("aiImportSession").value||"").trim()){status.textContent="回・区分を入力してください。";return}
- const count=Number(document.getElementById("aiImportCount").value)||10;
+ const count=Number(document.getElementById("aiImportCount").value)||5;
+ const difficulty=document.getElementById("aiImportDifficulty").value;
  button.disabled=true;button.textContent="AIが教材を読み取っています…";status.textContent="画像をAIに送信しています。画像枚数や問題数によって1〜2分ほどかかる場合があります。";
  document.getElementById("aiGeneratedPreview").classList.add("hide");
  document.getElementById("aiGeneratedActions").style.display="none";
@@ -2343,6 +2355,7 @@ async function generateAiQuestionsFromImages(){
    subject:document.getElementById("aiImportSubject").value,
    session:document.getElementById("aiImportSession").value.trim(),
    topic:document.getElementById("aiImportTopic").value.trim(),
+   difficulty,
    count,
    familyId:currentFamilyId()||""
   });
@@ -2350,8 +2363,10 @@ async function generateAiQuestionsFromImages(){
   if(!Array.isArray(data.questions)||!data.questions.length)throw new Error("AIから問題を受け取れませんでした。画像を確認して再度お試しください。");
   pendingAiGeneratedQuestions={
    questions:data.questions.map(q=>({
-    topic:String(q.topic||document.getElementById("aiImportTopic").value.trim()||""),
+    topic:document.getElementById("aiImportTopic").value.trim(),
+    difficulty:String(q.difficulty||difficulty),
     questionType:q.question_type||"word",
+    sourceImageRegions:Array.isArray(q.source_image_regions)?q.source_image_regions:[],
     question:String(q.question||""),
     options:Array.isArray(q.options)?q.options.map(String):[],
     answer:String(q.answer||""),
@@ -2361,7 +2376,11 @@ async function generateAiQuestionsFromImages(){
    usage:data.usage||null,
    model:data.model||""
   };
-  pendingAiGeneratedQuestions.questions.forEach(q=>q.importImages=q.sourceImageIndexes.map(n=>aiSourceImages[n-1]).filter(Boolean));
+  for(const q of pendingAiGeneratedQuestions.questions){
+   q.importImages=[];
+   for(const region of q.sourceImageRegions){const source=aiSourceImages[Number(region.image_index)-1];if(!source)continue;try{const blob=await cropAiSourceRegion(source.blob,region);q.importImages.push({blob,url:URL.createObjectURL(blob),name:source.name});}catch(error){console.warn("AI image crop failed; using original page image.",error);q.importImages.push(source);}}
+   if(!q.importImages.length)q.importImages=q.sourceImageIndexes.map(n=>aiSourceImages[n-1]).filter(Boolean);
+  }
   renderAiGeneratedQuestionsPreview();
   const usage=data.usage?(()=>{
    const yen=value=>"約¥"+Math.round(Number(value||0)*150).toLocaleString();
@@ -2432,7 +2451,7 @@ async function commitAiGeneratedQuestions(){
  try{
   const created=unique.map(item=>{
    const q=p.questions[Number(item.card.dataset.aiCard)],images=(q.importImages||[]).slice(0,5),now=Date.now();
-   return {id:uid(),createdAt:now,updatedAt:now,subject,grade,session,topic:item.topic,unit:item.unit,questionType:item.questionType,options:["choice","multi_choice"].includes(item.questionType)?item.options:[],question:item.question,answer:item.answer,explanation:item.explanation,wrong:0,attempts:0,correct:0,hasImage:images.length>0,imageCount:images.length,imageLayout:"row",importImages:images};
+   return {id:uid(),createdAt:now,updatedAt:now,subject,grade,session,topic:item.topic,difficulty:q.difficulty||document.getElementById("aiImportDifficulty").value,unit:item.unit,questionType:item.questionType,options:["choice","multi_choice"].includes(item.questionType)?item.options:[],question:item.question,answer:item.answer,explanation:item.explanation,wrong:0,attempts:0,correct:0,hasImage:images.length>0,imageCount:images.length,imageLayout:"row",importImages:images};
   });
   for(const q of created)for(let i=0;i<q.importImages.length;i++){const key=i===0?q.id:String(q.id)+"::image::"+(i+1);await putQuestionImage(key,q.importImages[i].blob)}
   const imported=created.map(({importImages,...q})=>q);questions=[...imported,...questions];persist();renderQuestions();
