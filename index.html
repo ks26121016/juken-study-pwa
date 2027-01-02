@@ -2332,7 +2332,16 @@ async function prepareAiReadableImage(blob){
  ctx.drawImage(img,0,0);const frame=ctx.getImageData(0,0,canvas.width,canvas.height),d=frame.data;let total=0;for(let i=0;i<d.length;i+=4)total+=(0.2126*d[i]+0.7152*d[i+1]+0.0722*d[i+2]);const avg=total/(d.length/4);
  if(avg<145){const lift=avg<85?1.42:avg<115?1.28:1.16,contrast=avg<115?1.12:1.06;for(let i=0;i<d.length;i+=4){for(let c=0;c<3;c++)d[i+c]=Math.max(0,Math.min(255,((d[i+c]-128)*contrast+128)*lift));}}
  else {for(let i=0;i<d.length;i+=4)for(let c=0;c<3;c++)d[i+c]=Math.max(0,Math.min(255,(d[i+c]-128)*1.04+128));}
- ctx.putImageData(frame,0,0);const enhanced=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",.94));return enhanced||blob;
+ ctx.putImageData(frame,0,0);
+ let scale=1;
+ for(let attempt=0;attempt<10;attempt++){
+  if(scale!==1){const w=Math.max(1,Math.round(img.naturalWidth*scale)),hh=Math.max(1,Math.round(img.naturalHeight*scale));canvas.width=w;canvas.height=hh;const resized=canvas.getContext("2d");if(!resized)break;resized.drawImage(img,0,0,w,hh);}
+  const current=canvas.getContext("2d");if(!current)break;
+  if(scale!==1){const resizedFrame=current.getImageData(0,0,canvas.width,canvas.height),rd=resizedFrame.data;for(let i=0;i<rd.length;i+=4){for(let c=0;c<3;c++)rd[i+c]=Math.max(0,Math.min(255,(rd[i+c]-128)*1.04+128));}current.putImageData(resizedFrame,0,0);}
+  for(const quality of [.86,.78,.70,.62,.54,.46]){const packed=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",quality));if(packed&&packed.size<=700*1024)return packed;}
+  scale*=.88;
+ }
+ throw Error("画像を700KB以下に圧縮できませんでした。画像の枚数を減らすか、ページを分けて読み込んでください。");
  }finally{URL.revokeObjectURL(url)}
 }
 async function cropAiSourceRegion(blob,region){
@@ -2360,7 +2369,7 @@ async function generateAiQuestionsFromImages(){
  document.getElementById("aiGeneratedActions").style.display="none";
  try{
   const images=[];let payloadBytes=0;
-  for(let index=0;index<aiSourceImages.length;index++){aiProgressStep="画像 "+(index+1)+"/"+aiSourceImages.length+" を明るさ・コントラスト調整中";updateAiProgress();const item=aiSourceImages[index],readable=await prepareAiReadableImage(item.blob),dataUrl=await aiBlobToDataUrl(readable);payloadBytes+=dataUrl.length;if(payloadBytes>8500000)throw new Error("画像データが大きすぎます。画像の枚数を減らすか、解像度を下げてください。");images.push({name:item.name,dataUrl})}
+  for(let index=0;index<aiSourceImages.length;index++){aiProgressStep="画像 "+(index+1)+"/"+aiSourceImages.length+" を明るさ・コントラスト調整中";updateAiProgress();const item=aiSourceImages[index],readable=await prepareAiReadableImage(item.blob),dataUrl=await aiBlobToDataUrl(readable);payloadBytes+=dataUrl.length;if(dataUrl.length>1000000)throw new Error("画像"+(index+1)+"の圧縮後サイズが上限を超えました。画質を落として再試行してください。");if(payloadBytes>8500000)throw new Error("画像全体の合計サイズが大きすぎます。教材画像を4枚程度ずつに分けて読み込んでください。");images.push({name:item.name,dataUrl})}
   aiProgressStep="教材の文章・図表を読み取り、問題を作成中";updateAiProgress();
   const callable=firebaseFunctions.httpsCallable("generateQuestionsFromImages",{timeout:180000});
   const response=await callable({
