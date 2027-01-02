@@ -39,7 +39,7 @@ service cloud.firestore {
 
       match /{collectionName}/{documentId} {
         allow read, write: if isFamilyMember(familyId) &&
-          collectionName in ['questions', 'logs', 'meta'];
+          collectionName in ['questions', 'logs', 'meta', 'aiSourceImages'];
       }
 
       // Gacha and reward documents are member-readable; only trusted
