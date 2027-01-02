@@ -2344,13 +2344,15 @@ async function prepareAiReadableImage(blob){
  throw Error("画像を700KB以下に圧縮できませんでした。画像の枚数を減らすか、ページを分けて読み込んでください。");
  }finally{URL.revokeObjectURL(url)}
 }
-async function cropAiSourceRegion(blob,region){
+async function cropAiSourceRegion(blob,region,maskRegions=[]){
  const x=Number(region.x),y=Number(region.y),w=Number(region.width),h=Number(region.height);
  if(![x,y,w,h].every(Number.isFinite)||x<0||y<0||w<=0||h<=0||x+w>1.001||y+h>1.001)throw Error("画像の切り抜き範囲が不正です。");
  const url=URL.createObjectURL(blob),img=new Image();
  try{await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error("切り抜き元画像を読み込めませんでした。"));img.src=url});
  const sx=Math.max(0,Math.floor(x*img.naturalWidth)),sy=Math.max(0,Math.floor(y*img.naturalHeight)),sw=Math.min(img.naturalWidth-sx,Math.max(1,Math.ceil(w*img.naturalWidth))),sh=Math.min(img.naturalHeight-sy,Math.max(1,Math.ceil(h*img.naturalHeight)));
  const canvas=document.createElement("canvas");canvas.width=sw;canvas.height=sh;const ctx=canvas.getContext("2d");if(!ctx)throw Error("画像の切り抜きに失敗しました。");ctx.drawImage(img,sx,sy,sw,sh,0,0,sw,sh);
+ // Mask answer-bearing labels only; preserve graph geometry and data.
+ for(const mask of maskRegions){if(Number(mask.image_index)!==Number(region.image_index))continue;const mx=Number(mask.x)*img.naturalWidth,my=Number(mask.y)*img.naturalHeight,mw=Number(mask.width)*img.naturalWidth,mh=Number(mask.height)*img.naturalHeight;const left=Math.max(sx,mx),top=Math.max(sy,my),right=Math.min(sx+sw,mx+mw),bottom=Math.min(sy+sh,my+mh);if(right>left&&bottom>top){ctx.fillStyle="#fff";ctx.fillRect(left-sx,top-sy,right-left,bottom-top);}}
  const result=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",.88));if(!result)throw Error("切り抜き画像を作成できませんでした。");return result;
  }finally{URL.revokeObjectURL(url)}
 }
@@ -2390,6 +2392,7 @@ async function generateAiQuestionsFromImages(){
     difficulty:String(q.difficulty||difficulty),
     questionType:q.question_type||"word",
     sourceImageRegions:Array.isArray(q.source_image_regions)?q.source_image_regions:[],
+     maskRegions:Array.isArray(q.mask_regions)?q.mask_regions:[],
     question:String(q.question||""),
     options:Array.isArray(q.options)?q.options.map(String):[],
     answer:String(q.answer||""),
@@ -2402,7 +2405,7 @@ async function generateAiQuestionsFromImages(){
   aiProgressStep="演習用の図・グラフを切り抜き中";updateAiProgress();
   for(let qi=0;qi<pendingAiGeneratedQuestions.questions.length;qi++){const q=pendingAiGeneratedQuestions.questions[qi];
    q.importImages=[];
-   for(const region of q.sourceImageRegions){if(region.kind!=="diagram")continue;const source=aiSourceImages[Number(region.image_index)-1];if(!source)continue;try{const blob=await cropAiSourceRegion(source.blob,region);q.importImages.push({blob,url:URL.createObjectURL(blob),name:source.name});}catch(error){console.warn("AI diagram crop failed; source page is intentionally not attached to practice questions.",error);}}
+   for(const region of q.sourceImageRegions){if(region.kind!=="diagram")continue;const source=aiSourceImages[Number(region.image_index)-1];if(!source)continue;try{const blob=await cropAiSourceRegion(source.blob,region,q.maskRegions);q.importImages.push({blob,url:URL.createObjectURL(blob),name:source.name});}catch(error){console.warn("AI diagram crop failed; source page is intentionally not attached to practice questions.",error);}}
   }
   renderAiGeneratedQuestionsPreview();
   const usage=data.usage?(()=>{
