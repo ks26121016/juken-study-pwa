@@ -2429,18 +2429,43 @@ async function loadAiSourceImageLibrary(){
 function toggleAiSourceLibrarySelection(input){if(input.checked)aiSourceLibrarySelected.add(input.dataset.aiLibraryCheck);else aiSourceLibrarySelected.delete(input.dataset.aiLibraryCheck);updateAiSourceLibraryActions();}
 function updateAiSourceLibraryActions(){const count=aiSourceLibrarySelected.size;const use=document.getElementById("useSelectedAiSourceImagesBtn"),del=document.getElementById("deleteSelectedAiSourceImagesBtn");if(use){use.disabled=!count||count>8;use.textContent=count>8?"8枚まで選択できます":"選択画像から問題を生成（"+count+"枚）";}if(del){del.disabled=!count;del.textContent="選択画像を一括削除（"+count+"枚）";}}
 async function useSelectedAiSourceImages(){
- const ids=[...aiSourceLibrarySelected];if(!ids.length)return;if(ids.length>8){alert("一度に選択できる画像は8枚までです。");return;}
+ const ids=[...aiSourceLibrarySelected];if(!ids.length){alert("教材画像を選択してください。");return;}if(ids.length>8){alert("一度に選択できる画像は8枚までです。");return;}
  const button=document.getElementById("useSelectedAiSourceImagesBtn"),status=document.getElementById("aiImportStatus");
- button.disabled=true;status.textContent="保存済み画像を準備しています…";
+ if(button)button.disabled=true;
+ if(status)status.textContent="保存済み教材画像を準備しています…";
  try{
+  const selected=ids.map(id=>aiSourceLibraryItems.find(x=>x.id===id)).filter(Boolean);
+  if(!selected.length)throw new Error("選択画像の情報が見つかりません。一覧を更新して選び直してください。");
+  const first=selected[0];
+  const grade=document.getElementById("aiImportGrade"),subject=document.getElementById("aiImportSubject"),session=document.getElementById("aiImportSession"),topic=document.getElementById("aiImportTopic");
+  if(grade&&first.grade)grade.value=first.grade;
+  if(subject&&first.subject)subject.value=first.subject;
+  if(session&&!session.value.trim()&&first.session)session.value=first.session;
+  if(topic&&!topic.value.trim()&&first.topic)topic.value=first.topic;
   clearAiSourceImages(false);
-  for(const id of ids){const item=aiSourceLibraryItems.find(x=>x.id===id);if(!item)continue;const response=await fetch(await aiSourceLibraryStorageRef(id).getDownloadURL());if(!response.ok)throw Error("画像を取得できませんでした："+(item.name||id));const blob=await response.blob();aiSourceImages.push({blob,url:URL.createObjectURL(blob),name:item.name||"教材画像"});}
+  for(const item of selected){
+   const downloadUrl=await aiSourceLibraryStorageRef(item.id).getDownloadURL();
+   const response=await fetch(downloadUrl);
+   if(!response.ok)throw Error("画像を取得できませんでした："+(item.name||item.id));
+   const blob=await response.blob();
+   aiSourceImages.push({blob,url:URL.createObjectURL(blob),name:item.name||"教材画像"});
+  }
   renderAiSourceImagesPreview();
   if(!aiSourceImages.length)throw Error("選択した画像を読み込めませんでした。");
+  if(!session||!String(session.value||"").trim()){
+   if(status)status.textContent="画像は読み込みました。回・区分を入力してから「画像を読み込んで問題を生成」を押してください。";
+   document.getElementById("aiImportSession")?.scrollIntoView({behavior:"smooth",block:"center"});
+   return;
+  }
   document.getElementById("aiImageImport").scrollIntoView({behavior:"smooth",block:"start"});
   await generateAiQuestionsFromImages();
- }catch(error){status.textContent="保存画像の再利用に失敗しました："+(error.message||error);}
- finally{button.disabled=false;updateAiSourceLibraryActions();}
+ }catch(error){
+  if(status)status.textContent="保存画像の再利用に失敗しました："+(error.code?error.code+"：":"")+(error.message||error);
+  console.error("Saved AI source image reuse failed",error);
+ }finally{
+  if(button)button.disabled=false;
+  updateAiSourceLibraryActions();
+ }
 }
 async function deleteSelectedAiSourceImages(){
  const ids=[...aiSourceLibrarySelected];if(!ids.length)return;
