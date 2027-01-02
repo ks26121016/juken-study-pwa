@@ -596,6 +596,7 @@
  <div class="row" style="margin-top:8px"><input id="familyInviteInput" inputmode="text" autocomplete="off" maxlength="12" placeholder="招待コードを入力" style="flex:1;min-width:130px;border:1px solid #ccd6e1;border-radius:9px;padding:9px"><button type="button" class="btn small" id="joinFamilyBtn" onclick="joinFamilySpace()">家族に参加</button></div>
  <div id="familyInviteOutput" class="notice hide" style="margin-top:9px"></div>
  <div id="familyShareMessage" class="muted small" role="status" aria-live="polite" style="margin-top:8px">Googleログイン後に利用できます。</div>
+ <div class="row" style="margin-top:8px;align-items:center;gap:8px"><span class="small muted">現在の家族ID</span><strong id="familyIdDisplay" class="small" style="overflow-wrap:anywhere">未確認</strong><button type="button" class="btn ghost small" onclick="copyCurrentFamilyId()">コピー</button></div>
  <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
   <strong class="small">旧共有先から問題画像を復旧</strong>
   <p class="muted small" style="margin:5px 0">共有先を切り替える前のID（6桁）を入力します。旧データは削除しません。</p>
@@ -1159,9 +1160,11 @@ async function sendQueuedQuestionUpserts(){
 }
 
 function currentFamilyId(){return localStorage.getItem("jukenStudy.familyId")||""}
+function renderCurrentFamilyId(){const el=document.getElementById("familyIdDisplay");if(el)el.textContent=currentFamilyId()||"未設定";}
+async function copyCurrentFamilyId(){const id=currentFamilyId();if(!id){setFamilyMessage("家族IDが確認できません。",true);return;}try{await navigator.clipboard.writeText(id);setFamilyMessage("家族IDをコピーしました："+id);}catch(error){const el=document.getElementById("familyIdDisplay");if(el){const range=document.createRange();range.selectNodeContents(el);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);setFamilyMessage("家族IDを選択しました。長押ししてコピーしてください。");}}}
 function cloudRootRef(user=firebaseAuth.currentUser){if(!user)throw new Error("Googleログインが必要です。");const familyId=currentFamilyId();return familyId?firestore.collection("families").doc(familyId):firestore.collection("users").doc(user.uid)}
 function cloudStoragePrefix(user=firebaseAuth.currentUser){const familyId=currentFamilyId();return familyId?"families/"+familyId:"users/"+user.uid}
-function setFamilyMessage(message,isError=false){const el=document.getElementById("familyShareMessage");if(el){el.textContent=message;el.className=(isError?"error":"muted")+" small";}}
+function setFamilyMessage(message,isError=false){const el=document.getElementById("familyShareMessage");if(el){el.textContent=message;el.className=(isError?"error":"muted")+" small";}renderCurrentFamilyId();}
 async function refreshFamilyPanel(){
  const user=firebaseAuth.currentUser, state=document.getElementById("familyShareState"),create=document.getElementById("createFamilyBtn"),invite=document.getElementById("issueFamilyInviteBtn"),join=document.getElementById("joinFamilyBtn");
  if(!user){if(state)state.textContent="未ログイン";[create,invite,join].forEach(b=>{if(b)b.disabled=true});return}
