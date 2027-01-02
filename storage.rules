@@ -14,10 +14,10 @@ service firebase.storage {
 
     // Saved source images for AI question generation, shared by family members.
     match /families/{familyId}/aiSourceImages/{fileName} {
-      allow read, write: if isFamilyMember(familyId) && request.resource.size < 5 * 1024 * 1024;
+      allow read: if isFamilyMember(familyId);\n      allow write: if isFamilyMember(familyId) && request.resource != null && request.resource.size < 5 * 1024 * 1024;
     }
     match /users/{userId}/aiSourceImages/{fileName} {
-      allow read, write: if signedIn() && request.auth.uid == userId && request.resource.size < 5 * 1024 * 1024;
+      allow read: if signedIn() && request.auth.uid == userId;\n      allow write: if signedIn() && request.auth.uid == userId && request.resource != null && request.resource.size < 5 * 1024 * 1024;
     }
 
     // Family-shared gacha character artwork.
