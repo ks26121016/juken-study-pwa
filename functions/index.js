@@ -985,6 +985,7 @@ exports.generateQuestionsFromImages = onCall(
               topic: { type: "string" },
               difficulty: { type: "string", enum: ["基礎", "標準", "応用"] },
               source_image_regions: { type: "array", items: { type: "object", additionalProperties: false, properties: { kind: { type: "string", enum: ["diagram", "text"] }, image_index: { type: "integer" }, x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } }, required: ["kind", "image_index", "x", "y", "width", "height"] } },
+              mask_regions: { type: "array", items: { type: "object", additionalProperties: false, properties: { image_index: { type: "integer" }, x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" } }, required: ["image_index", "x", "y", "width", "height"] } },
               question_type: { type: "string", enum: ["word", "choice", "multi_choice"] },
               question: { type: "string" },
               options: { type: "array", items: { type: "string" } },
@@ -992,7 +993,7 @@ exports.generateQuestionsFromImages = onCall(
               explanation: { type: "string" },
               source_image_indexes: { type: "array", items: { type: "integer" } }
             },
-            required: ["topic", "difficulty", "source_image_regions", "question_type", "question", "options", "answer", "explanation", "source_image_indexes"]
+            required: ["topic", "difficulty", "source_image_regions", "mask_regions", "question_type", "question", "options", "answer", "explanation", "source_image_indexes"]
           }
         }
       },
@@ -1019,6 +1020,7 @@ exports.generateQuestionsFromImages = onCall(
         "8. explanationには、なぜその答えになるかを小学生にも分かるように説明する。\n" +
         "9. source_image_indexesには、その問題を解くために参照する画像番号を1から始まる整数で指定する。\n" +
         "10. 重要：問題を作るための情報源として、画像内の文章・本文・説明文・見出し・注釈・図表のラベルや数値をすべて注意深く読み取って活用する。文章を読み飛ばしたり、文章情報を問題作成から除外してはいけない。source_image_regionsは演習画面に表示する画像の指定専用であり、文章を読まないという意味ではない。ここには図・表・グラフ・模式図・地図・写真など、解答時にも見せるべき非文章資料だけをdiagramとして指定する。本文・文章・説明文の範囲はtextとして指定するか、表示不要なら指定しない。図表と文章が同じ画像にある場合は図表部分だけをdiagramとして切り抜き、文章部分を含めない。読めない文字や数値は推測せず、その情報に依存する問題を作らない。座標は画像全体に対する0〜1の正規化座標で、x,yは左上、width,heightは範囲の幅と高さ。\n" +
+        "11. mask_regionsには、演習用に表示するdiagram領域の中で、正解や解答の手掛かりになる文字・語句だけを隠す矩形を指定する。図中の名称、地名、凡例の項目名、写真内ラベルなどが対象。図形・線・棒・色・矢印・目盛り・数値など解答に必要な構造情報は隠さない。隠す語句がなければ空配列。座標は元画像全体に対する0〜1の正規化座標で、x,yは左上、width,heightは範囲の幅と高さ。文字だけを過不足なく囲む。\\n" +
         "11. topicは指定された単元名をそのまま返す。未指定の場合は空文字にし、単元を新しく作らない。difficultyは指定された値をそのまま返す。\n" +
         "12. 指定数ちょうど" + count + "問を出力する。前置きや後書きは出力しない。\n\n" +
         "画像番号とファイル名：\n" +
@@ -1114,10 +1116,12 @@ exports.generateQuestionsFromImages = onCall(
             Number.isInteger(value) && value >= 1 && value <= images.length))]
         : [];
       const regions = Array.isArray(question.source_image_regions) ? question.source_image_regions.map((region) => ({ kind: String(region.kind || "text"), image_index: Number(region.image_index), x: Number(region.x), y: Number(region.y), width: Number(region.width), height: Number(region.height) })).filter((region) => ["diagram", "text"].includes(region.kind) && Number.isInteger(region.image_index) && region.image_index >= 1 && region.image_index <= images.length && [region.x, region.y, region.width, region.height].every(Number.isFinite) && region.x >= 0 && region.y >= 0 && region.width > 0 && region.height > 0 && region.x + region.width <= 1.001 && region.y + region.height <= 1.001).slice(0, 5) : [];
+      const masks = Array.isArray(question.mask_regions) ? question.mask_regions.map((region) => ({ image_index: Number(region.image_index), x: Number(region.x), y: Number(region.y), width: Number(region.width), height: Number(region.height) })).filter((region) => Number.isInteger(region.image_index) && region.image_index >= 1 && region.image_index <= images.length && [region.x, region.y, region.width, region.height].every(Number.isFinite) && region.x >= 0 && region.y >= 0 && region.width > 0 && region.height > 0 && region.x + region.width <= 1.001 && region.y + region.height <= 1.001).slice(0, 30) : [];
       return {
         topic,
         difficulty,
         source_image_regions: regions,
+        mask_regions: masks,
         question_type: type,
         question: text.slice(0, 3000),
         options,
