@@ -904,6 +904,14 @@ if(earlyGachaReloadButton){
 </script>
 <script>
 const KEY='jukenStudy.questions.v1', LOG='jukenStudy.logs.v1';
+// Navigation safety net: keep the main tabs usable even if a later startup task throws.
+document.addEventListener('click',function(event){
+ const tab=event.target&&event.target.closest?event.target.closest('.tab'):null;
+ if(!tab)return;
+ event.preventDefault();
+ event.stopImmediatePropagation();
+ try{showTab(tab.dataset.tab)}catch(error){console.error('Tab navigation failed:',error);}
+},true);
 function normalizeLearningLog(item,index){
  const x=item&&typeof item==="object"?{...item}:{};
  const parsed=Date.parse(x.date||"");
