@@ -633,6 +633,7 @@
   <div class="field"><label for="aiImportSubject">科目</label><select id="aiImportSubject"><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></div>
   <div class="field"><label for="aiImportSession">回・区分</label><input id="aiImportSession" type="text" value="" placeholder="例：第18回"></div>
   <div class="field"><label for="aiImportCount">生成する問題数</label><select id="aiImportCount"><option value="5" selected>5問</option><option value="10">10問</option><option value="20">20問</option><option value="30">30問</option><option value="50">50問</option></select></div>
+  <div class="field"><label for="aiImportFormat">生成する問題形式</label><select id="aiImportFormat"><option value="mixed" selected>通常（記述・選択を混在）</option><option value="ai_written">AI採点対象の記述問題のみ</option></select></div>
  </div>
  <div class="field"><label for="aiImportTopic">単元（任意・入力内容をそのまま使用）</label><input id="aiImportTopic" type="text" placeholder="例：森林とともに生きる"></div>
  <div class="field"><label for="aiImportDifficulty">出題難易度</label><select id="aiImportDifficulty"><option value="基礎">基礎</option><option value="標準" selected>標準</option><option value="応用">応用</option></select></div>
@@ -2592,6 +2593,7 @@ async function generateAiQuestionsFromImages(){
    topic:document.getElementById("aiImportTopic").value.trim(),
    difficulty,
    count,
+   gradingMode:document.getElementById("aiImportFormat").value,
    familyId:currentFamilyId()||""
   });
   const data=response.data||{};aiProgressStep="問題の内容と図表の範囲を整理中";updateAiProgress();
@@ -2601,6 +2603,7 @@ async function generateAiQuestionsFromImages(){
     topic:document.getElementById("aiImportTopic").value.trim(),
     difficulty:String(q.difficulty||difficulty),
     questionType:q.question_type||"word",
+    aiGrading:document.getElementById("aiImportFormat").value==="ai_written"&&(q.question_type||"word")==="word",
     sourceImageRegions:Array.isArray(q.source_image_regions)?q.source_image_regions:[],
      maskRegions:Array.isArray(q.mask_regions)?q.mask_regions:[],
     question:String(q.question||""),
@@ -2638,7 +2641,7 @@ function renderAiGeneratedQuestionsPreview(){
  const cards=p.questions.map((q,index)=>{
   const images=(q.importImages||[]).map((x,i)=>'<div style="min-width:0;border:1px solid var(--line);border-radius:7px;padding:4px"><img src="'+x.url+'" alt="関連画像 '+(i+1)+'" style="display:block;width:100%;height:115px;object-fit:contain"><div class="small muted">教材画像 '+(q.sourceImageIndexes[i]||"")+'</div></div>').join("");
   return '<article data-ai-card="'+index+'" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:9px;background:var(--card,#fff)">'+
-   '<div class="between" style="align-items:center"><label style="display:flex;align-items:center;gap:7px;font-weight:700"><input type="checkbox" data-ai-selected checked onchange="updateAiImportSelection()">問題 '+(index+1)+'</label><span class="pill">'+(q.questionType==="word"?"記述":q.questionType==="multi_choice"?"複数選択":"選択")+'</span></div>'+
+   '<div class="between" style="align-items:center"><label style="display:flex;align-items:center;gap:7px;font-weight:700"><input type="checkbox" data-ai-selected checked onchange="updateAiImportSelection()">問題 '+(index+1)+'</label><span class="pill">'+(q.aiGrading?"AI採点対象":q.questionType==="word"?"記述":q.questionType==="multi_choice"?"複数選択":"選択")+'</span></div>'+
    '<div class="field" style="margin-top:7px"><label>単元</label><input data-ai-field="topic" value="'+esc(q.topic)+'"></div>'+
    '<div class="field"><label>回答形式</label><select data-ai-field="questionType"><option value="word" '+(q.questionType==="word"?"selected":"")+'>記述</option><option value="choice" '+(q.questionType==="choice"?"selected":"")+'>選択</option><option value="multi_choice" '+(q.questionType==="multi_choice"?"selected":"")+'>複数選択</option></select></div>'+
    '<div class="field"><label>問題文</label><textarea data-ai-field="question" rows="3">'+esc(q.question)+'</textarea></div>'+
@@ -2687,7 +2690,7 @@ async function commitAiGeneratedQuestions(){
  try{
   const created=unique.map(item=>{
    const q=p.questions[Number(item.card.dataset.aiCard)],images=(q.importImages||[]).slice(0,5),now=Date.now();
-   return {id:uid(),createdAt:now,updatedAt:now,subject,grade,session,topic:item.topic,difficulty:q.difficulty||document.getElementById("aiImportDifficulty").value,unit:item.unit,questionType:item.questionType,options:["choice","multi_choice"].includes(item.questionType)?item.options:[],question:item.question,answer:item.answer,explanation:item.explanation,wrong:0,attempts:0,correct:0,hasImage:images.length>0,imageCount:images.length,imageLayout:"row",importImages:images};
+   return {id:uid(),createdAt:now,updatedAt:now,subject,grade,session,topic:item.topic,difficulty:q.difficulty||document.getElementById("aiImportDifficulty").value,unit:item.unit,questionType:item.questionType,aiGrading:!!q.aiGrading&&item.questionType==="word",options:["choice","multi_choice"].includes(item.questionType)?item.options:[],question:item.question,answer:item.answer,explanation:item.explanation,wrong:0,attempts:0,correct:0,hasImage:images.length>0,imageCount:images.length,imageLayout:"row",importImages:images};
   });
   for(const q of created)for(let i=0;i<q.importImages.length;i++){const key=i===0?q.id:String(q.id)+"::image::"+(i+1);await putQuestionImage(key,q.importImages[i].blob)}
   const imported=created.map(({importImages,...q})=>q);questions=[...imported,...questions];persist();renderQuestions();
