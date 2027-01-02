@@ -2347,12 +2347,18 @@ let aiSourceLibraryItems=[];
 let aiSourceLibrarySelected=new Set();
 function aiSourceLibraryRef(){return cloudRootRef().collection("aiSourceImages")}
 function aiSourceLibraryStorageRef(id){return firebaseStorage.ref().child(cloudStoragePrefix()+"/aiSourceImages/"+id+".webp")}
+function aiSourceLibraryDate(value){
+ if(!value)return "日時未登録";
+ const date=value.toDate?value.toDate():(value.seconds?new Date(value.seconds*1000):new Date(value));
+ return Number.isNaN(date.getTime())?"日時未登録":date.toLocaleString("ja-JP",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"});
+}
 async function saveAiSourceImageToLibrary(item){
  const user=firebaseAuth.currentUser;if(!user)throw Error("教材画像の保存にはGoogleログインが必要です。");
  const id=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
  const ref=aiSourceLibraryStorageRef(id);
+ const metadata={grade:document.getElementById("aiImportGrade")?.value||"",subject:document.getElementById("aiImportSubject")?.value||"",session:String(document.getElementById("aiImportSession")?.value||"").trim(),topic:String(document.getElementById("aiImportTopic")?.value||"").trim()};
  await ref.put(item.blob,{contentType:item.blob.type||"image/webp",customMetadata:{originalName:item.name||"教材画像"}});
- try{await aiSourceLibraryRef().doc(id).set({name:item.name||"教材画像",storagePath:ref.fullPath,createdAt:firebase.firestore.FieldValue.serverTimestamp(),createdBy:user.uid});}
+ try{await aiSourceLibraryRef().doc(id).set({name:item.name||"教材画像",storagePath:ref.fullPath,...metadata,createdAt:firebase.firestore.FieldValue.serverTimestamp(),createdBy:user.uid});}
  catch(error){try{await ref.delete()}catch(cleanupError){}throw error;}
  return id;
 }
@@ -2362,16 +2368,21 @@ async function loadAiSourceImageLibrary(){
  if(!firebaseAuth.currentUser){status.textContent="Googleログインすると保存済み画像を表示できます。";list.innerHTML="";return;}
  status.textContent="保存済み画像を読み込んでいます…";
  try{
-  const snap=await aiSourceLibraryRef().orderBy("createdAt","desc").limit(200).get();
-  aiSourceLibraryItems=snap.docs.map(doc=>({id:doc.id,...doc.data()}));
+  // Avoid requiring a composite index or excluding legacy documents without createdAt.
+  const snap=await aiSourceLibraryRef().limit(200).get();
+  aiSourceLibraryItems=snap.docs.map(doc=>({id:doc.id,...doc.data()})).sort((a,b)=>{
+   const time=v=>v?.toDate?v.toDate().getTime():(v?.seconds? v.seconds*1000:0);
+   return time(b.createdAt)-time(a.createdAt);
+  });
   aiSourceLibrarySelected=new Set([...aiSourceLibrarySelected].filter(id=>aiSourceLibraryItems.some(x=>x.id===id)));
   if(!aiSourceLibraryItems.length){list.innerHTML='<div class="empty">保存済みの教材画像はありません。</div>';status.textContent="0枚";updateAiSourceLibraryActions();return;}
   const cards=await Promise.all(aiSourceLibraryItems.map(async item=>{
    try{item.url=await aiSourceLibraryStorageRef(item.id).getDownloadURL();}catch(error){item.url="";}
-   return '<label style="display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:7px;margin-top:7px"><input type="checkbox" data-ai-library-check="'+esc(item.id)+'" '+(aiSourceLibrarySelected.has(item.id)?"checked":"")+' onchange="toggleAiSourceLibrarySelection(this)" style="width:20px;height:20px;flex:0 0 auto"><img src="'+esc(item.url)+'" alt="" style="width:76px;height:68px;object-fit:contain;background:#f3f6fa;border-radius:6px"><span class="small" style="min-width:0;overflow-wrap:anywhere;flex:1">'+esc(item.name||"教材画像")+'</span></label>';
+   const meta=[item.grade,item.subject,item.session,item.topic].filter(Boolean).join(" ・ ")||"教材情報未登録";
+   return '<div style="display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:9px;padding:8px;margin-top:8px"><input type="checkbox" data-ai-library-check="'+esc(item.id)+'" '+(aiSourceLibrarySelected.has(item.id)?"checked":"")+' onchange="toggleAiSourceLibrarySelection(this)" style="width:20px;height:20px;flex:0 0 auto;margin-top:4px"><img src="'+esc(item.url)+'" alt="" style="width:82px;height:76px;object-fit:contain;background:#f3f6fa;border-radius:6px;flex:0 0 82px"><div style="min-width:0;flex:1"><div class="small" style="font-weight:750;overflow-wrap:anywhere">'+esc(item.name||"教材画像")+'</div><div class="small" style="margin-top:3px">'+esc(meta)+'</div><div class="muted small" style="margin-top:2px">登録日時："+esc(aiSourceLibraryDate(item.createdAt))+'</div></div></div>';
   }));
   list.innerHTML=cards.join("");status.textContent=aiSourceLibraryItems.length+"枚を保存中";updateAiSourceLibraryActions();
- }catch(error){console.error("AI source image library load failed:",error);status.textContent="画像一覧を読み込めません："+(error.message||error);}
+ }catch(error){console.error("AI source image library load failed:",error);status.textContent="画像一覧を読み込めません："+(error.code?error.code+"：":"")+(error.message||error)+"（FirebaseのFirestoreルール反映状況も確認してください）";}
 }
 function toggleAiSourceLibrarySelection(input){if(input.checked)aiSourceLibrarySelected.add(input.dataset.aiLibraryCheck);else aiSourceLibrarySelected.delete(input.dataset.aiLibraryCheck);updateAiSourceLibraryActions();}
 function updateAiSourceLibraryActions(){const count=aiSourceLibrarySelected.size;const use=document.getElementById("useSelectedAiSourceImagesBtn"),del=document.getElementById("deleteSelectedAiSourceImagesBtn");if(use){use.disabled=!count||count>8;use.textContent=count>8?"8枚まで選択できます":"選択画像から問題を生成（"+count+"枚）";}if(del){del.disabled=!count;del.textContent="選択画像を一括削除（"+count+"枚）";}}
