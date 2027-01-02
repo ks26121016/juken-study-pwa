@@ -2646,6 +2646,10 @@ async function generateAiQuestionsFromImages(){
    for(const region of q.sourceImageRegions){if(region.kind!=="diagram")continue;const source=aiSourceImages[Number(region.image_index)-1];if(!source)continue;try{const blob=await cropAiSourceRegion(source.blob,region,q.maskRegions);q.importImages.push({blob,url:URL.createObjectURL(blob),name:source.name});}catch(error){console.warn("AI diagram crop failed; source page is intentionally not attached to practice questions.",error);}}
   }
   renderAiGeneratedQuestionsPreview();
+  const generatedPreview=document.getElementById("aiGeneratedPreview");
+  if(generatedPreview){
+   requestAnimationFrame(()=>generatedPreview.scrollIntoView({behavior:"smooth",block:"start"}));
+  }
   const usage=data.usage?(()=>{
    const yen=value=>"約¥"+Math.round(Number(value||0)*150).toLocaleString();
    const current="今回 "+yen(data.usage.estimatedCostUsd)+"（$"+Number(data.usage.estimatedCostUsd||0).toFixed(4)+"）";
