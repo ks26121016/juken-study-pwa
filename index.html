@@ -690,7 +690,7 @@
 <div class="io-section" id="aiImageImport" style="border-top:1px solid var(--line);padding:12px 0">
  <div class="between" style="align-items:center;gap:8px"><strong>写真・画像からAIで問題を自動生成</strong><span class="pill">AI API</span></div>
  <p class="muted small" style="margin:4px 0 9px">教材の写真をまとめて選ぶと、内容を読み取り、指定した問題数を生成します。生成後に全問を確認・編集し、チェックした問題だけ登録できます。</p>
- <div class="field"><label for="aiSourceImagesInput">教材の写真・画像（最大8枚）</label><input id="aiSourceImagesInput" type="file" accept="image/*" multiple onchange="handleAiSourceImages(this)" style="width:100%"><div id="aiSourceImagesPreview" class="muted small" style="margin-top:7px">まだ画像が選択されていません。</div></div>
+ <div class="field"><label for="aiSourceImagesInput">教材の写真・画像（合計最大8枚・追加選択可）</label><input id="aiSourceImagesInput" type="file" accept="image/*" multiple onchange="handleAiSourceImages(this)" style="width:100%"><div id="aiSourceImagesPreview" class="muted small" style="margin-top:7px">まだ画像が選択されていません。</div></div>
  <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
   <div class="field"><label for="aiImportGrade">学年</label><select id="aiImportGrade"><option>小4</option><option>小5</option><option>小6</option></select></div>
   <div class="field"><label for="aiImportSubject">科目</label><select id="aiImportSubject"><option>理科</option><option>社会</option><option>国語</option><option>算数</option><option>その他</option></select></div>
@@ -2303,24 +2303,41 @@ function clearAiSourceImages(resetInput=true){
  if(preview)preview.textContent="まだ画像が選択されていません。";
  if(resetInput){const input=document.getElementById("aiSourceImagesInput");if(input)input.value="";}
 }
+function renderAiSourceImagesPreview(){
+ const preview=document.getElementById("aiSourceImagesPreview");if(!preview)return;
+ if(!aiSourceImages.length){preview.textContent="まだ画像が選択されていません。";return;}
+ preview.innerHTML='<div class="small">'+aiSourceImages.length+' / 8枚を読み込みました。追加で選択できます。</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:7px">'+aiSourceImages.map((x,i)=>'<div style="min-width:0;border:1px solid var(--line);border-radius:8px;padding:5px"><img src="'+x.url+'" alt="教材画像 '+(i+1)+'" style="display:block;width:100%;height:115px;object-fit:contain"><div class="between" style="gap:4px"><div class="small muted" style="overflow-wrap:anywhere">画像 '+(i+1)+'：'+esc(x.name)+'</div><button type="button" class="btn danger small" style="min-height:30px;padding:4px 7px" onclick="removeAiSourceImage('+i+')">削除</button></div></div>').join("")+'</div><button type="button" class="btn ghost small" style="margin-top:7px" onclick="clearAiSourceImages()">すべてクリア</button>';
+}
+function removeAiSourceImage(index){
+ const item=aiSourceImages[index];if(!item)return;
+ if(item.url)URL.revokeObjectURL(item.url);
+ aiSourceImages.splice(index,1);renderAiSourceImagesPreview();
+}
 async function handleAiSourceImages(input){
  const files=Array.from(input.files||[]);
- if(files.length>8){alert("教材画像は一度に最大8枚までです。");input.value="";return}
- clearAiSourceImages(false);
  if(!files.length)return;
+ const remaining=8-aiSourceImages.length;
+ if(files.length>remaining){alert("教材画像は最大8枚です。現在"+aiSourceImages.length+"枚登録済みなので、追加できるのは"+Math.max(0,remaining)+"枚です。");input.value="";return;}
  const preview=document.getElementById("aiSourceImagesPreview");
- if(preview)preview.textContent="画像を読み込んでいます…";
+ if(preview)preview.innerHTML='<div class="small">写真を追加で読み込んでいます…（現在 '+aiSourceImages.length+'枚）</div>';
  input.disabled=true;
+ const added=[];
  try{
   for(const file of files){
    const blob=await compressAiSourceImage(file);
-   aiSourceImages.push({blob,url:URL.createObjectURL(blob),name:file.name||("教材画像"+(aiSourceImages.length+1))});
+   const url=URL.createObjectURL(blob);
+   added.push({blob,url,name:file.name||("教材画像"+(aiSourceImages.length+added.length+1)),size:file.size,lastModified:file.lastModified});
   }
-  if(preview){
-   preview.innerHTML='<div class="small">'+aiSourceImages.length+'枚を読み込みました。内容を確認してください。</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:7px">'+aiSourceImages.map((x,i)=>'<div style="min-width:0;border:1px solid var(--line);border-radius:8px;padding:5px"><img src="'+x.url+'" alt="教材画像 '+(i+1)+'" style="display:block;width:100%;height:115px;object-fit:contain"><div class="small muted" style="overflow-wrap:anywhere">画像 '+(i+1)+'</div></div>').join("")+'</div>';
-  }
- }catch(error){clearAiSourceImages();if(preview)preview.textContent=error.message||"画像を読み込めませんでした。"}
- finally{input.disabled=false}
+  aiSourceImages.push(...added);
+  renderAiSourceImagesPreview();
+ }catch(error){
+  added.forEach(x=>{if(x.url)URL.revokeObjectURL(x.url)});
+  if(preview)preview.innerHTML='<div class="error small">'+esc(error.message||"画像を追加できませんでした。")+'</div>';
+  renderAiSourceImagesPreview();
+ }finally{
+  input.disabled=false;
+  input.value="";
+ }
 }
 function aiBlobToDataUrl(blob){
  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(reader.error||new Error("画像の読み込みに失敗しました。"));reader.readAsDataURL(blob)});
