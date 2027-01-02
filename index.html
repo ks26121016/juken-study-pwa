@@ -2444,8 +2444,18 @@ async function useSelectedAiSourceImages(){
   for(const item of selected){
    const storageRef=item.storagePath?firebaseStorage.ref().child(item.storagePath):aiSourceLibraryStorageRef(item.id);
    let blob;
-   try{blob=await storageRef.getBlob();}
-   catch(error){throw new Error((item.name||item.id)+" の取得に失敗しました（"+(error.code||"Storage error")+"）。"+(error.message||""));}
+   try{
+    const downloadUrl=await storageRef.getDownloadURL();
+    blob=await new Promise((resolve,reject)=>{
+     const request=new XMLHttpRequest();
+     request.open("GET",downloadUrl,true);
+     request.responseType="blob";
+     request.onload=()=>{if(request.status>=200&&request.status<300&&request.response&&request.response.size)resolve(request.response);else reject(new Error("HTTP "+request.status+"：画像データを取得できませんでした。"));};
+     request.onerror=()=>reject(new Error("通信に失敗しました。ネットワークまたはStorageのCORS設定を確認してください。"));
+     request.onabort=()=>reject(new Error("画像の取得が中断されました。"));
+     request.send();
+    });
+   }catch(error){throw new Error((item.name||item.id)+" の取得に失敗しました（"+(error.code||"Storage error")+"）。"+(error.message||""));}
    if(!blob||!blob.size)throw new Error((item.name||item.id)+" の画像データが空です。");
    loaded.push({blob,url:URL.createObjectURL(blob),name:item.name||"教材画像"});
   }
