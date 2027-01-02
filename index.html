@@ -2136,7 +2136,7 @@ async function submitAiWrittenAnswer(q,typed){
   const result=response.data||{},score=Number(result.score);if(!Number.isInteger(score)||score<0||score>10)throw new Error("AI採点結果が不正です。");
   answeredCurrent=true;aiQuizScoreTotal+=score;aiQuizAnswered++;const at=Date.now();
   logs.unshift({id:uid(),questionId:q.id,subject:q.subject,grade:q.grade||"",session:q.session||"",topic:q.topic||q.unit||"",unit:q.unit||q.topic||"",gradingType:"ai",score,maxScore:10,feedback:String(result.feedback||""),submittedAnswer:typed,date:new Date(at).toISOString(),createdAt:at});
-  document.getElementById("feedbackResult").textContent=score+" / 10点";document.getElementById("feedbackResult").className=score>=8?"success":"";
+  document.getElementById("feedbackResult").textContent=score+" / 10点";document.getElementById("feedbackResult").className="";
   document.getElementById("qAnswer").textContent="模範解答："+String(q.answer||"");document.getElementById("qExplanation").textContent="AI講評："+String(result.feedback||"講評なし")+(q.explanation?"\\n\\n参考解説："+q.explanation:"");
   document.querySelectorAll("#wordAnswerArea button,#choiceAnswerArea button").forEach(el=>el.disabled=true);document.getElementById("feedbackPanel").classList.remove("hide");document.getElementById("nextQuestionBtn").classList.remove("hide");persist();
  }catch(error){console.error("AI written grading failed:",error);input.disabled=false;button.disabled=false;button.textContent="答え合わせ";alert("AI採点に失敗しました。解答は保持しています。\\n"+(error?.message||String(error)))}
@@ -2161,8 +2161,8 @@ function showResult(early=false,attempted=quizItems.length){
  }
  document.getElementById('singleQuestionResult').classList.add('hide');
  document.getElementById('quizResult').classList.remove('hide');
- document.getElementById('resultScore').textContent=`${quizCorrect} / ${total}`;
- document.getElementById('resultText').textContent=early?`途中終了：${total} / ${quizItems.length}問に回答。正答率 ${rate}%。未回答の問題は採点・記録されていません。`:`正答率 ${rate}%。間違えた問題は復習メニューから解き直せます。`;
+ if(activeQuizMode==='ai'){document.getElementById('resultScore').textContent=aiQuizScoreTotal+' / '+(aiQuizAnswered*10)+'点';document.getElementById('resultText').textContent='AI記述演習：'+aiQuizAnswered+'問採点・平均 '+(aiQuizAnswered?(aiQuizScoreTotal/aiQuizAnswered).toFixed(1):'0.0')+' / 10点'+(early?'（途中終了）':'')+'。通常の正答率・ガチャには含まれません。';document.querySelector('#quizResult button[onclick="startReviewFromLastSession()"]')?.classList.add('hide');}
+ else{document.getElementById('resultScore').textContent=`${quizCorrect} / ${total}`;document.getElementById('resultText').textContent=early?`途中終了：${total} / ${quizItems.length}問に回答。正答率 ${rate}%。未回答の問題は採点・記録されていません。`:`正答率 ${rate}%。間違えた問題は復習メニューから解き直せます。`}
  document.querySelector('#quizResult button[onclick="startReviewFromLastSession()"]')?.classList.remove('hide');
  const back=document.querySelector('#quizResult button[onclick="returnToQuizSetup()"]');
  back.textContent='出題条件を再選択';
