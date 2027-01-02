@@ -2378,8 +2378,7 @@ async function generateAiQuestionsFromImages(){
   };
   for(const q of pendingAiGeneratedQuestions.questions){
    q.importImages=[];
-   for(const region of q.sourceImageRegions){const source=aiSourceImages[Number(region.image_index)-1];if(!source)continue;try{const blob=await cropAiSourceRegion(source.blob,region);q.importImages.push({blob,url:URL.createObjectURL(blob),name:source.name});}catch(error){console.warn("AI image crop failed; using original page image.",error);q.importImages.push(source);}}
-   if(!q.importImages.length)q.importImages=q.sourceImageIndexes.map(n=>aiSourceImages[n-1]).filter(Boolean);
+   for(const region of q.sourceImageRegions){if(region.kind!=="diagram")continue;const source=aiSourceImages[Number(region.image_index)-1];if(!source)continue;try{const blob=await cropAiSourceRegion(source.blob,region);q.importImages.push({blob,url:URL.createObjectURL(blob),name:source.name});}catch(error){console.warn("AI diagram crop failed; source page is intentionally not attached to practice questions.",error);}}
   }
   renderAiGeneratedQuestionsPreview();
   const usage=data.usage?(()=>{
