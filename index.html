@@ -691,7 +691,6 @@
 <div class="io-section" id="aiImageImport" style="border-top:1px solid var(--line);padding:12px 0">
  <div class="between" style="align-items:center;gap:8px"><strong>写真・画像からAIで問題を自動生成</strong><span class="pill">AI API</span></div>
  <p class="muted small" style="margin:4px 0 9px">教材の写真をまとめて選ぶと、内容を読み取り、指定した問題数を生成します。生成後に全問を確認・編集し、チェックした問題だけ登録できます。</p>
- <div class="field"><label for="aiSourceImagesInput">教材の写真・画像（合計最大8枚・追加選択可）</label><input id="aiSourceImagesInput" type="file" accept="image/*" multiple onchange="handleAiSourceImages(this)" style="width:100%"><div id="aiSourceImagesPreview" class="muted small" style="margin-top:7px">まだ画像が選択されていません。</div></div>
  <div class="card" style="margin:10px 0;padding:10px"><div class="between"><strong>保存済み教材画像</strong><div class="row" style="gap:6px"><button type="button" class="btn secondary small" onclick="loadAiSourceImageLibrary()">一覧を更新</button><button type="button" class="btn ghost small" onclick="diagnoseAiSourceLibrary()">保存先を診断</button></div></div><p class="muted small">取り込んだ教材画像は家族共有のクラウドに保存されます。チェックして再利用・一括削除できます。</p><div id="aiSourceLibraryStatus" class="muted small">一覧を読み込んでいます…</div><div id="aiSourceLibraryList"></div><div class="row" style="margin-top:8px"><button type="button" class="btn" id="useSelectedAiSourceImagesBtn" onclick="useSelectedAiSourceImages()" disabled>選択画像から問題を生成</button><button type="button" class="btn danger" id="deleteSelectedAiSourceImagesBtn" onclick="deleteSelectedAiSourceImages()" disabled>選択画像を一括削除</button></div></div>
  <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
   <div class="field"><label for="aiImportGrade">学年</label><select id="aiImportGrade"><option>小4</option><option>小5</option><option>小6</option></select></div>
@@ -701,6 +700,7 @@
  </div>
  <div class="field"><label for="aiImportTopic">単元（任意・入力内容をそのまま使用）</label><input id="aiImportTopic" type="text" placeholder="例：森林とともに生きる"></div>
  <div class="field"><label for="aiImportDifficulty">出題難易度</label><select id="aiImportDifficulty"><option value="基礎">基礎</option><option value="標準" selected>標準</option><option value="応用">応用</option></select></div>
+ <div class="field"><label for="aiSourceImagesInput">教材の写真・画像（合計最大8枚・追加選択可）</label><input id="aiSourceImagesInput" type="file" accept="image/*" multiple onchange="handleAiSourceImages(this)" style="width:100%"><div id="aiSourceImagesPreview" class="muted small" style="margin-top:7px">まだ画像が選択されていません。</div></div>
  <div class="muted small">画像内の文章・図・グラフをもとに出題し、関連する元画像を各問題に自動で紐づけます（問題ごとに関連箇所を自動抽出してトリミングします。画像の抽出位置は登録前に確認してください）。AIの読み違いがないか、登録前に必ず確認してください。</div>
  <div class="muted small" style="margin-top:5px">初回利用前にFirebase Secret ManagerへのAPIキー登録と、専用Cloud Functionのデプロイが必要です。生成ごとにOpenAI API利用料が発生し、完了後に概算を表示します。</div>
  <button type="button" class="btn" id="aiGenerateQuestionsBtn" onclick="generateAiQuestionsFromImages()" style="width:100%;margin-top:10px">画像を読み込んで問題を生成</button>
