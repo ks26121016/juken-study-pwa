@@ -2292,17 +2292,17 @@ async function compressAiSourceImage(file){
   return blob;
  }finally{URL.revokeObjectURL(url)}
 }
-function clearAiSourceImages(){
+function clearAiSourceImages(resetInput=true){
  aiSourceImages.forEach(x=>{if(x.url)URL.revokeObjectURL(x.url)});
  aiSourceImages=[];
  const preview=document.getElementById("aiSourceImagesPreview");
  if(preview)preview.textContent="まだ画像が選択されていません。";
- const input=document.getElementById("aiSourceImagesInput");if(input)input.value="";
+ if(resetInput){const input=document.getElementById("aiSourceImagesInput");if(input)input.value="";}
 }
 async function handleAiSourceImages(input){
  const files=Array.from(input.files||[]);
  if(files.length>8){alert("教材画像は一度に最大8枚までです。");input.value="";return}
- clearAiSourceImages();
+ clearAiSourceImages(false);
  if(!files.length)return;
  const preview=document.getElementById("aiSourceImagesPreview");
  if(preview)preview.textContent="画像を読み込んでいます…";
